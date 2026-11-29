@@ -9,8 +9,8 @@
 
 use gpui::{
     AnyElement, App, ClickEvent, Context, CursorStyle, Decorations, Entity, FontWeight,
-    IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ResizeEdge, Tiling,
-    Window, WindowDecorations, div, linear_color_stop, linear_gradient, prelude::*, px, rgba, svg,
+    IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ResizeEdge,
+    SharedString, Tiling, Window, WindowDecorations, div, linear_color_stop, linear_gradient, prelude::*, px, rgba, svg,
 };
 
 use super::workspace::Workspace;
@@ -100,6 +100,9 @@ pub struct WindowFrame {
     /// Last `uses_custom_titlebar` value requested from the Linux WM, so theme
     /// changes toggle client/server decorations live without redundant requests.
     last_custom_titlebar: Option<bool>,
+    /// The window's title (`Workspace::window_title`): drawn in the title
+    /// bars here, and given to the system for its window lists.
+    title: SharedString,
 }
 
 impl WindowFrame {
@@ -108,6 +111,7 @@ impl WindowFrame {
             workspace,
             drag_pending: false,
             last_custom_titlebar: None,
+            title: APP_NAME.into(),
         }
     }
 
@@ -166,7 +170,7 @@ impl WindowFrame {
                     .text_color(fg)
                     .text_size(px(12.))
                     .font_weight(FontWeight::BOLD)
-                    .child(format!("[ {} ]", APP_NAME.to_uppercase())),
+                    .child(format!("[ {} ]", self.title.to_uppercase())),
             )
             .child(
                 div()
@@ -271,7 +275,7 @@ impl WindowFrame {
                     .text_color(text_color)
                     .text_size(px(12.))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .child(APP_NAME),
+                    .child(self.title.clone()),
             )
             .child(
                 div()
@@ -375,7 +379,7 @@ impl WindowFrame {
                     .text_color(text_color)
                     .text_size(px(13.))
                     .font_weight(FontWeight::BOLD)
-                    .child(APP_NAME),
+                    .child(self.title.clone()),
             )
             .child(
                 div()
@@ -518,7 +522,7 @@ impl WindowFrame {
                     .text_color(text_color)
                     .text_size(px(12.))
                     .font_weight(FontWeight::BOLD)
-                    .child(APP_NAME),
+                    .child(self.title.clone()),
             )
             .child(
                 div()
@@ -590,7 +594,7 @@ impl WindowFrame {
                     window.zoom_window();
                 }
             })
-            .child(APP_NAME)
+            .child(self.title.clone())
     }
 
     fn render_title_bar(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
@@ -642,7 +646,7 @@ impl WindowFrame {
                     .justify_center()
                     .text_color(t.colors.text_muted)
                     .text_size(px(13.))
-                    .child(APP_NAME),
+                    .child(self.title.clone()),
             )
             .child(
                 div()
@@ -684,6 +688,11 @@ impl WindowFrame {
 impl Render for WindowFrame {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let t = theme::current(cx);
+        let title = self.workspace.read(cx).window_title();
+        if title != self.title.as_ref() {
+            window.set_window_title(&title);
+            self.title = title.into();
+        }
         let custom = t.uses_custom_titlebar();
         if cfg!(any(target_os = "linux", target_os = "freebsd"))
             && self.last_custom_titlebar != Some(custom)

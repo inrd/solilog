@@ -26,7 +26,7 @@ mod preview;
 mod review;
 
 use std::ops::Range;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use gpui::{
     Action, ClickEvent, Context, Entity, ExternalPaths, FocusHandle, Focusable, FontWeight,
@@ -58,6 +58,9 @@ pub const CONTEXT: &str = "IssueDetail";
 /// How long after the last keystroke edits are saved.
 pub(super) const AUTOSAVE_DELAY: Duration = Duration::from_millis(800);
 
+/// How long the open issue's header says "Saved" after a save.
+const SAVED_SHOWN: Duration = Duration::from_secs(2);
+
 pub(super) struct IssueDetail {
     /// The issue as last read from (or written to) the database.
     issue: Issue,
@@ -79,6 +82,13 @@ pub(super) struct IssueDetail {
     focus: FocusHandle,
     scroll: ScrollHandle,
     autosave: Option<Task<()>>,
+    /// Edits typed but not saved yet: the header says "Saving…".
+    unsaved: bool,
+    /// When edits were last saved: the header says "Saved" for a moment
+    /// (`SAVED_SHOWN`), then nothing.
+    saved_at: Option<Instant>,
+    /// Redraws the header once "Saved" has been shown long enough.
+    saved_fade: Option<Task<()>>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -131,6 +141,18 @@ impl Extras {
             decisions: db.shown_decisions(&DecisionOwner::issue(id))?,
             mentioned_by: db.mentioned_by(id)?,
         })
+    }
+}
+
+/// What the open issue's header says about saving: "Saving…" while edits
+/// wait for the autosave, "Saved" for a moment after, else nothing.
+fn save_state(detail: &IssueDetail) -> Option<&'static str> {
+    if detail.unsaved {
+        Some("Saving…")
+    } else if detail.saved_at.is_some_and(|at| at.elapsed() < SAVED_SHOWN) {
+        Some("Saved")
+    } else {
+        None
     }
 }
 
@@ -202,6 +224,9 @@ impl Workspace {
             focus,
             scroll,
             autosave: None,
+            unsaved: false,
+            saved_at: None,
+            saved_fade: None,
             _subscriptions: subscriptions,
         });
         self.footer.error = None;
@@ -262,6 +287,10 @@ impl Workspace {
         let Some(detail) = &mut self.detail else {
             return;
         };
+        if !detail.unsaved {
+            detail.unsaved = true;
+            cx.notify();
+        }
         detail.autosave = Some(cx.spawn_in(window, async move |this, cx| {
             cx.background_executor().timer(AUTOSAVE_DELAY).await;
             this.update(cx, |this, cx| this.save_detail(false, cx)).ok();
@@ -313,8 +342,29 @@ impl Workspace {
             }
             wrote = true;
         }
-        if self.save_checklist(leaving, cx) || wrote {
+        let wrote = self.save_checklist(leaving, cx) || wrote;
+        if wrote {
             self.reload(cx);
+        }
+        self.saved(wrote, cx);
+    }
+
+    /// Updates the header's save state once edits were saved (`wrote`:
+    /// something changed) or found to need no saving.
+    fn saved(&mut self, wrote: bool, cx: &mut Context<Self>) {
+        let Some(detail) = &mut self.detail else {
+            return;
+        };
+        let was_unsaved = std::mem::take(&mut detail.unsaved);
+        if wrote {
+            detail.saved_at = Some(Instant::now());
+            detail.saved_fade = Some(cx.spawn(async move |this, cx| {
+                cx.background_executor().timer(SAVED_SHOWN).await;
+                this.update(cx, |_, cx| cx.notify()).ok();
+            }));
+        }
+        if wrote || was_unsaved {
+            cx.notify();
         }
     }
 
@@ -544,7 +594,7 @@ impl Workspace {
                     .flex_none()
                     .text_size(px(12.))
                     .text_color(t.colors.text_muted)
-                    .child("Saved as you type"),
+                    .children(save_state(detail)),
             );
 
         let status = div()

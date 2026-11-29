@@ -2214,6 +2214,20 @@ impl Render for Workspace {
 }
 
 impl Workspace {
+    /// The window's title: what it shows (the open issue, the archive or
+    /// the list's scope), then the app's name, for window lists.
+    pub fn window_title(&self) -> String {
+        let shown = match &self.detail {
+            Some(detail) => {
+                let issue = detail.issue();
+                format!("{} · {}", issue.id, issue.title)
+            }
+            None if self.showing_archive => "Archive".to_owned(),
+            None => self.scope.source.title().to_owned(),
+        };
+        format!("{shown} — {}", super::APP_NAME)
+    }
+
     /// Status bar at the bottom: the last error, else context about the
     /// list (selected issues); the command palette shortcut on the right.
     fn render_footer(&self, window: &Window, cx: &App) -> impl IntoElement + use<> {

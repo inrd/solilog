@@ -59,6 +59,12 @@ the scheme in AGENTS.md ("Versions and releases").
   removed with the × on its chip, instead of a "Remove" button that opened
   a list, and changes you made say "by you" rather than "by user". A cut-off
   line under "Unreviewed changes" shows in full when you point at it.
+- The window's title says what it shows: the open issue ("SOL-12 · Fix the
+  reverb tail — Solilog"), the archive, or the list's view, project or
+  label, in the title bar and in the system's window lists.
+- The open issue's header says "Saving…" while your edits wait to be saved
+  and "Saved" for a moment after, instead of a permanent "Saved as you
+  type".
 
 ### Fixed
 
