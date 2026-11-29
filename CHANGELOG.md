@@ -6,6 +6,8 @@ the scheme in AGENTS.md ("Versions and releases").
 
 ## [Unreleased]
 
+## [0.2.6] - 2026-11-29
+
 ### Added
 
 - Links: an issue can link to where its work lives, its branch, its pull
