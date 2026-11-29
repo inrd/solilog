@@ -3,6 +3,7 @@
 pub mod actions;
 mod assets;
 mod clipboard;
+mod confirm;
 pub mod keymap;
 mod picker;
 mod status_icon;

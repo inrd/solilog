@@ -26,6 +26,7 @@ crates/solilog/        one binary: GUI (src/ui/) + CLI (src/cli/)
   src/ui/keymap.rs     keymap loading (defaults + user file, hot reload)
   src/ui/theme.rs      theme loading (built-ins + `~/.config/solilog/themes/`, hot reload, bevel helpers)
   src/ui/picker.rs     reusable filter-list popup (command palette, status picker…)
+  src/ui/confirm.rs    confirmation dialog (Cancel / confirm buttons) before deletes and the like
   src/ui/window_frame.rs  window root: title bar (native macOS, classic theme, or Wayland/Linux client decorations) and resize edges
   src/ui/workspace.rs  main view; action handlers
   src/ui/workspace/    parts of the main view (sidebar, …)
@@ -348,7 +349,10 @@ migration in one transaction (a failure applies none and leaves
   shows (`workspace/project_header.rs`; outside `IssueList`, so its
   single-key bindings don't fire while typing);
   `ImagePreview` for an image attachment shown over the window (outside
-  `IssueDetail`, so the issue's single-key bindings don't apply); `Picker` for popups. Multi-line text inputs also have `multiline`. Single-key
+  `IssueDetail`, so the issue's single-key bindings don't apply); `Picker` for popups;
+  `Dialog` for confirmations (`ui/confirm.rs`, `Workspace::confirm`: a
+  yes/no question dispatches the action's `confirmed: true` variant, never
+  a one-row picker). Multi-line text inputs also have `multiline`. Single-key
   bindings in a context that holds text fields need `&& !TextInput` (see `IssueDetail`).
 - Issue commands act on the selected issues (`issue_list::ToggleSelected`,
   `SelectAll`, `ExtendSelectionDown/Up`; cmd/ctrl/shift-click, via `Modifiers::secondary`), or on the

@@ -11,6 +11,7 @@ use super::Workspace;
 use crate::ui::actions::backup::{
     ChooseDirectory, Create, OpenDirectory, Restore, UseDefaultDirectory,
 };
+use crate::ui::confirm::Confirmation;
 use crate::ui::picker::PickerItem;
 
 /// How often to check whether an automatic backup is due (the first check
@@ -171,19 +172,17 @@ impl Workspace {
         };
         let date = format_utc(backup.created_at);
         if !action.confirmed {
-            let item = PickerItem::new(format!("Restore the backup from {date}"))
-                .hint(Some("the current data is backed up first"));
+            let confirmation = Confirmation::new(
+                format!("Replace all data with the backup from {date}?"),
+                "Restore",
+            )
+            .detail(Some("The current data is backed up first."))
+            .destructive();
             let restore = Restore {
                 name: Some(backup.name),
                 confirmed: true,
             };
-            return self.open_action_picker(
-                "Replace all data with this backup?",
-                vec![(item, Box::new(restore))],
-                0,
-                window,
-                cx,
-            );
+            return self.confirm(confirmation, Box::new(restore), window, cx);
         }
         // Edits in progress are saved, so the backup made first has them.
         self.close_detail(cx);

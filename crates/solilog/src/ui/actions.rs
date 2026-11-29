@@ -12,6 +12,7 @@
 pub const PALETTE_HIDDEN_NAMESPACES: &[&str] = &[
     "archive",
     "command_palette",
+    "dialog",
     "issue_list",
     "picker",
     "sidebar",
@@ -1202,6 +1203,25 @@ pub mod picker {
     use gpui::actions;
 
     actions!(picker, [SelectNext, SelectPrevious, Confirm, Dismiss]);
+}
+
+/// The buttons of a confirmation dialog ("Delete label “x”?").
+pub mod dialog {
+    use gpui::actions;
+
+    actions!(
+        dialog,
+        [
+            /// Press the highlighted button (the confirming one at first).
+            Press,
+            /// Close the dialog without doing anything.
+            Cancel,
+            /// Highlight the next button.
+            SelectNext,
+            /// Highlight the previous button.
+            SelectPrevious,
+        ]
+    );
 }
 
 /// "issue::SetStatus" -> "Issue: Set Status".

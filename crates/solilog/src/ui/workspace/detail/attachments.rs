@@ -17,6 +17,7 @@ use super::super::section::{section_action, section_count, section_header};
 use super::IssueDetail;
 use crate::ui::actions::attachment::{Add, Delete, Paste, Preview, Reveal};
 use crate::ui::clipboard::{self, Attachable};
+use crate::ui::confirm::Confirmation;
 use crate::ui::picker::PickerItem;
 use crate::ui::{SHOW_IN_FILE_MANAGER, theme};
 
@@ -183,19 +184,17 @@ impl Workspace {
             return;
         };
         if !action.confirmed {
-            let item = PickerItem::new(format!("Delete “{}”", attachment.name))
-                .hint(Some("deletes the file"));
+            let confirmation = Confirmation::new(
+                format!("Delete attachment “{}”?", attachment.name),
+                "Delete",
+            )
+            .detail(Some("Its file is deleted too."))
+            .destructive();
             let delete = Delete {
                 id: Some(attachment.id),
                 confirmed: true,
             };
-            return self.open_action_picker(
-                &format!("Delete attachment “{}”?", attachment.name),
-                vec![(item, Box::new(delete))],
-                0,
-                window,
-                cx,
-            );
+            return self.confirm(confirmation, Box::new(delete), window, cx);
         }
         if self
             .report(self.db.delete_attachment(attachment.id), cx)

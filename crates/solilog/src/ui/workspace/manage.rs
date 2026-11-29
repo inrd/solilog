@@ -19,6 +19,7 @@ use super::scope::Source;
 use super::sidebar::SidebarItem;
 use super::{CreateAction, MenuEntry, MenuTarget, Modal, Workspace};
 use crate::ui::actions::{label, project, sidebar, view};
+use crate::ui::confirm::Confirmation;
 use crate::ui::picker::{Picker, PickerItem};
 use crate::ui::status_icon::project_status_icon;
 use crate::ui::theme;
@@ -363,15 +364,10 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let noun = kind.noun();
-        let item = PickerItem::new(format!("Delete {noun} “{name}”")).hint(hint);
-        self.open_action_picker(
-            &format!("Delete {noun} “{name}”?"),
-            vec![(item, delete)],
-            0,
-            window,
-            cx,
-        );
+        let confirmation = Confirmation::new(format!("Delete {} “{name}”?", kind.noun()), "Delete")
+            .detail(hint)
+            .destructive();
+        self.confirm(confirmation, delete, window, cx);
     }
 
     /// Leaves what was deleted: shows all issues if it was being shown (the
@@ -658,7 +654,7 @@ impl Workspace {
                 name: Some(name.clone()),
                 confirmed: true,
             });
-            let hint = Some("issues are kept".to_string());
+            let hint = Some("Its issues are kept.".to_string());
             return self.confirm_delete(Kind::Project, &name, hint, delete, window, cx);
         }
         if self.report(self.db.delete_project(&name), cx).is_some() {
@@ -767,16 +763,22 @@ impl Workspace {
                 .map_or(0, |l| l.issue_count);
             let mut hint = Vec::new();
             if sublabels > 0 {
-                hint.push(plural(sublabels, "sublabel"));
+                hint.push(match sublabels {
+                    1 => "Its sublabel is deleted too.".to_string(),
+                    n => format!("Its {n} sublabels are deleted too."),
+                });
             }
             if issues > 0 {
-                hint.push(format!("on {}", plural(issues as usize, "issue")));
+                hint.push(format!(
+                    "It is removed from {}.",
+                    plural(issues as usize, "issue")
+                ));
             }
             let delete = Box::new(label::Delete {
                 name: Some(name.clone()),
                 confirmed: true,
             });
-            let hint = (!hint.is_empty()).then(|| format!("with {}", hint.join(", ")));
+            let hint = (!hint.is_empty()).then(|| hint.join(" "));
             return self.confirm_delete(Kind::Label, &name, hint, delete, window, cx);
         }
         if self.report(self.db.delete_label(&name), cx).is_some() {

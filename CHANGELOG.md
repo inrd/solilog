@@ -31,6 +31,10 @@ the scheme in AGENTS.md ("Versions and releases").
 
 ### Changed
 
+- Questions before deleting something, restoring a backup, withdrawing a
+  decision or marking issues reviewed are dialogs with Cancel and confirm
+  buttons, instead of a one-row list with a text field. Enter confirms and
+  Escape cancels, as before; Tab or the arrow keys move between the buttons.
 - The open issue has a side pane for its details: status, when and by whom
   it was created and last changed, projects, labels, links, attachments and
   dependencies. It scrolls on its own, leaving the main column to the

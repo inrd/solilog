@@ -211,6 +211,18 @@
     }
   },
   {
+    "context": "Dialog",
+    "bindings": {
+      "enter": "dialog::Press",
+      "space": "dialog::Press",
+      "escape": "dialog::Cancel",
+      "tab": "dialog::SelectNext",
+      "shift-tab": "dialog::SelectPrevious",
+      "right": "dialog::SelectNext",
+      "left": "dialog::SelectPrevious"
+    }
+  },
+  {
     "context": "TextInput",
     "bindings": {
       "backspace": "text_input::Backspace",

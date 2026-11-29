@@ -31,9 +31,9 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use gpui::{
-    Action, App, ClickEvent, ClipboardItem, Context, Entity, FocusHandle, Focusable, KeyBinding,
-    MouseButton, MouseDownEvent, Pixels, Point, SharedString, Subscription, Task, Window, anchored,
-    deferred, div, prelude::*, px, svg,
+    Action, AnyView, App, ClickEvent, ClipboardItem, Context, Entity, FocusHandle, Focusable,
+    KeyBinding, MouseButton, MouseDownEvent, Pixels, Point, SharedString, Subscription, Task,
+    Window, anchored, deferred, div, prelude::*, px, svg,
 };
 use solilog_core::{
     Actor, Db, Issue, IssueChange, IssueEdit, IssueFilter, IssueId, Label, NewProject, Placement,
@@ -48,6 +48,7 @@ use super::actions::{
         OpenDatabaseDirectory, OpenKeymap, OpenThemesDirectory, OpenUrl, ReloadKeymap, SetTheme,
     },
 };
+use super::confirm::{ConfirmDialog, ConfirmEvent, Confirmation};
 use super::keymap;
 use super::picker::{Picker, PickerEvent, PickerItem};
 use super::status_icon::status_icon;
@@ -117,6 +118,12 @@ enum Modal {
         /// like other pickers otherwise.
         position: Option<Point<Pixels>>,
     },
+    /// A yes/no question before an action (see `confirm.rs`).
+    Confirm {
+        dialog: Entity<ConfirmDialog>,
+        /// Dispatched when confirmed.
+        action: Box<dyn Action>,
+    },
 }
 
 type CreateAction = Box<dyn Fn(String) -> Box<dyn Action>>;
@@ -172,8 +179,14 @@ impl Relation {
     }
 }
 
+/// What a modal shows.
+enum ModalContent<'a> {
+    Picker(&'a Entity<Picker>),
+    Dialog(&'a Entity<ConfirmDialog>),
+}
+
 impl Modal {
-    fn picker(&self) -> &Entity<Picker> {
+    fn content(&self) -> ModalContent<'_> {
         match self {
             Modal::CommandPalette { picker, .. }
             | Modal::StatusPicker { picker, .. }
@@ -182,7 +195,22 @@ impl Modal {
             | Modal::ActionPicker { picker, .. }
             | Modal::History { picker, .. }
             | Modal::Search { picker, .. }
-            | Modal::ContextMenu { picker, .. } => picker,
+            | Modal::ContextMenu { picker, .. } => ModalContent::Picker(picker),
+            Modal::Confirm { dialog, .. } => ModalContent::Dialog(dialog),
+        }
+    }
+
+    fn focus_handle(&self, cx: &App) -> FocusHandle {
+        match self.content() {
+            ModalContent::Picker(picker) => picker.focus_handle(cx),
+            ModalContent::Dialog(dialog) => dialog.focus_handle(cx),
+        }
+    }
+
+    fn view(&self) -> AnyView {
+        match self.content() {
+            ModalContent::Picker(picker) => picker.clone().into(),
+            ModalContent::Dialog(dialog) => dialog.clone().into(),
         }
     }
 }
@@ -450,7 +478,7 @@ impl Workspace {
         let open = self.modal.take()?;
         let focus = open
             .restore_focus
-            .filter(|f| *f != open.modal.picker().focus_handle(cx))
+            .filter(|f| *f != open.modal.focus_handle(cx))
             .unwrap_or_else(|| self.list_focus.clone());
         window.focus(&focus);
         cx.notify();
@@ -538,6 +566,44 @@ impl Workspace {
                 }
             }
             (_, PickerEvent::Create(_)) => {}
+            (Modal::Confirm { .. }, _) => {}
+        }
+    }
+
+    /// Asks `confirmation`; dispatches `action` if confirmed (an action's
+    /// `confirmed: true` variant, so its handler then does the work).
+    fn confirm(
+        &mut self,
+        confirmation: Confirmation,
+        action: Box<dyn Action>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let dialog = cx.new(|cx| ConfirmDialog::new(confirmation, cx));
+        let restore_focus = window.focused(cx);
+        let subscription = cx.subscribe_in(&dialog, window, Self::on_confirm_event);
+        window.focus(&dialog.focus_handle(cx));
+        self.modal = Some(OpenModal {
+            modal: Modal::Confirm { dialog, action },
+            restore_focus,
+            _subscription: subscription,
+        });
+        cx.notify();
+    }
+
+    fn on_confirm_event(
+        &mut self,
+        _: &Entity<ConfirmDialog>,
+        event: &ConfirmEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(Modal::Confirm { action, .. }) = self.close_modal(window, cx) else {
+            return;
+        };
+        if matches!(event, ConfirmEvent::Confirmed) {
+            // Focus has been restored, as for a picker's actions.
+            window.dispatch_action(action, cx);
         }
     }
 
@@ -1034,24 +1100,19 @@ impl Workspace {
             return;
         }
         if !action.confirmed {
-            let (prompt, label) = match ids.as_slice() {
+            let (title, detail) = match ids.as_slice() {
                 [id] => (
                     format!("Mark {id} as reviewed?"),
-                    format!("Mark {id} reviewed"),
+                    "An agent's next change to it marks it unreviewed again.",
                 ),
                 many => (
                     format!("Mark {} issues as reviewed?", many.len()),
-                    format!("Mark {} issues reviewed", many.len()),
+                    "An agent's next change to one marks it unreviewed again.",
                 ),
             };
+            let confirmation = Confirmation::new(title, "Mark Reviewed").detail(Some(detail));
             let confirm = issue::MarkAllReviewed { confirmed: true };
-            return self.open_action_picker(
-                &prompt,
-                vec![(PickerItem::new(label), Box::new(confirm))],
-                0,
-                window,
-                cx,
-            );
+            return self.confirm(confirmation, Box::new(confirm), window, cx);
         }
         if self
             .report(self.db.mark_issues_reviewed(&ids), cx)
@@ -1684,7 +1745,7 @@ impl Workspace {
 
     fn render_modal(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
         let modal = &self.modal.as_ref()?.modal;
-        let picker = modal.picker().clone();
+        let view = modal.view();
         let position = match modal {
             Modal::ContextMenu { position, .. } => *position,
             _ => None,
@@ -1693,7 +1754,7 @@ impl Workspace {
         let content = div()
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
-            .child(picker);
+            .child(view);
         let backdrop = div()
             .id("modal-backdrop")
             .absolute()
@@ -2207,11 +2268,14 @@ impl Workspace {
     /// focused element show, so each context gets its own.
     fn footer_hints(&self) -> Vec<(Box<dyn Action>, &'static str)> {
         use actions::{
-            archive, attachment, checklist, image_preview, issue_detail, note, picker, sidebar,
+            archive, attachment, checklist, dialog, image_preview, issue_detail, note, picker,
+            sidebar,
         };
         let mut hints: Vec<(Box<dyn Action>, &'static str)> = vec![
             (Box::new(picker::Confirm), "Choose"),
             (Box::new(picker::Dismiss), "Cancel"),
+            (Box::new(dialog::Press), "Press"),
+            (Box::new(dialog::Cancel), "Cancel"),
             (Box::new(image_preview::Previous), "Previous"),
             (Box::new(image_preview::Next), "Next"),
             (

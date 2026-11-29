@@ -17,6 +17,7 @@ use super::super::section::{section_count, section_header};
 use super::IssueDetail;
 use super::review::receipt_details;
 use crate::ui::actions::note::{Add, AddDraft, Delete};
+use crate::ui::confirm::Confirmation;
 use crate::ui::picker::PickerItem;
 use crate::ui::text_input::TextInput;
 use crate::ui::theme;
@@ -161,19 +162,17 @@ impl Workspace {
             let Some(note) = self.report(self.db.get_note(id), cx) else {
                 return;
             };
-            let item =
-                PickerItem::new(format!("Delete “{}”", preview(&note.text))).hint(Some("for good"));
+            let confirmation = Confirmation::new("Delete this note?", "Delete")
+                .detail(Some(format!(
+                    "“{}” is deleted for good.",
+                    preview(&note.text)
+                )))
+                .destructive();
             let delete = Delete {
                 id: Some(id),
                 confirmed: true,
             };
-            return self.open_action_picker(
-                "Delete this note?",
-                vec![(item, Box::new(delete))],
-                0,
-                window,
-                cx,
-            );
+            return self.confirm(confirmation, Box::new(delete), window, cx);
         }
         if self.report(self.db.delete_note(id), cx).is_some() {
             self.reload(cx);

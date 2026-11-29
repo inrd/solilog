@@ -15,7 +15,7 @@ use solilog_core::{Issue, IssueChange, IssueId, Project, ProjectStatus};
 
 use super::{MIN_TITLE_WIDTH, MenuEntry, MenuTarget, Modal, OpenModal, Workspace};
 use crate::ui::actions::{archive, issue, project, workspace};
-use crate::ui::picker::PickerItem;
+use crate::ui::confirm::Confirmation;
 use crate::ui::status_icon::{project_status_icon, status_icon};
 use crate::ui::theme;
 use crate::ui::tooltip::truncated_text;
@@ -306,28 +306,36 @@ impl Workspace {
             }
         }
         if !action.confirmed {
-            let (prompt, item) = match ids.as_slice() {
+            let (title, detail) = match ids.as_slice() {
                 [id] => {
                     let Some(issue) = self.report(self.db.get_issue(*id), cx) else {
                         return;
                     };
                     (
                         format!("Delete issue {id}?"),
-                        format!("Delete issue {id} “{}”", issue.title),
+                        format!(
+                            "“{}” is deleted for good, with its notes and attachments. \
+                             This can't be undone.",
+                            issue.title
+                        ),
                     )
                 }
                 _ => (
                     format!("Delete {} issues?", ids.len()),
-                    format!("Delete {} issues", ids.len()),
+                    "They are deleted for good, with their notes and attachments. \
+                     This can't be undone."
+                        .to_string(),
                 ),
             };
-            let item = PickerItem::new(item).hint(Some("can't be undone"));
+            let confirmation = Confirmation::new(title, "Delete")
+                .detail(Some(detail))
+                .destructive();
             let delete = issue::Delete {
                 id: None,
                 ids,
                 confirmed: true,
             };
-            return self.open_action_picker(&prompt, vec![(item, Box::new(delete))], 0, window, cx);
+            return self.confirm(confirmation, Box::new(delete), window, cx);
         }
         if self.report(self.db.delete_issues(&ids), cx).is_some() {
             self.reload(cx);

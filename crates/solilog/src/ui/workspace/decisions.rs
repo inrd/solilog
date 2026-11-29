@@ -12,6 +12,7 @@ use solilog_core::{Decision, DecisionId, DecisionOwner, DecisionState, format_ag
 use super::section::{section_action, section_count, section_header};
 use super::{CreateAction, Workspace};
 use crate::ui::actions::decision::{MarkReviewed, Record, Replace, Withdraw};
+use crate::ui::confirm::Confirmation;
 use crate::ui::picker::PickerItem;
 use crate::ui::theme;
 
@@ -259,19 +260,16 @@ impl Workspace {
             let Some(decision) = self.report(self.db.get_decision(id), cx) else {
                 return;
             };
-            let item = PickerItem::new(format!("Withdraw “{}”", preview(&decision.text)))
-                .hint(Some("it no longer applies"));
+            let confirmation =
+                Confirmation::new("Withdraw this decision?", "Withdraw").detail(Some(format!(
+                    "“{}” no longer applies. It is kept, marked withdrawn.",
+                    preview(&decision.text)
+                )));
             let withdraw = Withdraw {
                 id: Some(id),
                 confirmed: true,
             };
-            return self.open_action_picker(
-                "Withdraw this decision?",
-                vec![(item, Box::new(withdraw))],
-                0,
-                window,
-                cx,
-            );
+            return self.confirm(confirmation, Box::new(withdraw), window, cx);
         }
         if self.report(self.db.withdraw_decision(id), cx).is_some() {
             self.reload(cx);
