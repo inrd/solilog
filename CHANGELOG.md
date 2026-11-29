@@ -46,6 +46,13 @@ the scheme in AGENTS.md ("Versions and releases").
 - The open issue's sections (decisions, attachments, dependencies,
   checklist, notes) are set apart by space and a rule, with the same header
   everywhere: title, count, and actions on the right.
+- The open issue's main column is tighter: the description is as tall as
+  its text, with room to write added only while you edit it; an issue in
+  review shows who handed it off on a line of its own, no longer cut short
+  by the buttons, and doesn't list the review request again under
+  "Unreviewed changes". Nothing is struck through any more: finished
+  checklist items are dimmed, and a mention of a closed issue ends with ✓
+  (done) or ✗ (cancelled).
 
 ### Fixed
 

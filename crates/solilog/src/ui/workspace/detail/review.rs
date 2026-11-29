@@ -243,15 +243,6 @@ impl Workspace {
                     .text_color(t.colors.review)
                     .child("Ready for review"),
             )
-            // Gives way first when the column is narrow.
-            .children(byline.map(|b| {
-                div()
-                    .min_w_0()
-                    .truncate()
-                    .text_size(px(12.))
-                    .text_color(t.colors.text_muted)
-                    .child(truncated_text("review-byline", b))
-            }))
             .child(div().flex_1())
             .child(button(
                 "review-send-back",
@@ -298,6 +289,19 @@ impl Workspace {
                 .border_l_2()
                 .border_color(t.colors.review)
                 .child(header)
+                // On a line of its own, where the buttons don't cut it
+                // short. In a row: truncated text in a column is measured
+                // at no width and shows only "…".
+                .children(byline.map(|b| {
+                    div().flex().child(
+                        div()
+                            .min_w_0()
+                            .truncate()
+                            .text_size(px(12.))
+                            .text_color(t.colors.text_muted)
+                            .child(truncated_text("review-byline", b)),
+                    )
+                }))
                 .child(body)
                 .children(t.raised_bevel_thin())
                 .into_any_element(),

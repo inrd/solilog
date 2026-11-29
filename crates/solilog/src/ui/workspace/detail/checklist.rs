@@ -637,7 +637,8 @@ impl Workspace {
                             .flex_1()
                             .min_w_0()
                             .overflow_hidden()
-                            .when(done, |s| s.text_color(t.colors.text_muted).line_through())
+                            // Muted, not struck through: that reads as deleted.
+                            .when(done, |s| s.text_color(t.colors.text_muted))
                             .child(row.input.clone()),
                     )
                     .when(row.item.author.is_agent(), |s| {

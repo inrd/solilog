@@ -22,7 +22,7 @@ use gpui::{
     ElementId, ElementInputHandler, Entity, EntityInputHandler, EventEmitter, FocusHandle,
     Focusable, GlobalElementId, Hitbox, HitboxBehavior, KeyContext, LayoutId,
     ModifiersChangedEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, PaintQuad,
-    Pixels, Point, ScrollHandle, SharedString, StrikethroughStyle, Style, TextAlign, TextRun,
+    Pixels, Point, ScrollHandle, SharedString, Style, TextAlign, TextRun,
     UTF16Selection, UnderlineStyle, Window, WrappedLine, actions, div, fill, point, prelude::*, px,
     relative, size,
 };
@@ -185,8 +185,6 @@ pub struct Link {
     pub range: Range<usize>,
     /// Shown in place of that text, except while the cursor is on it.
     pub label: Option<SharedString>,
-    /// Struck through, e.g. a link to a finished issue.
-    pub strikethrough: bool,
     /// Run when the link is clicked or opened with [`OpenLink`].
     pub action: Box<dyn Action>,
 }
@@ -1172,7 +1170,7 @@ fn display(input: &TextInput, window: &Window, cx: &App) -> Display {
         color: style.color,
         background_color: None,
         underline: None,
-        // Inherited, e.g. for checked checklist items.
+        // Inherited from the element's text style.
         strikethrough: style.strikethrough,
     };
     if input.content.is_empty() {
@@ -1231,20 +1229,10 @@ fn display(input: &TextInput, window: &Window, cx: &App) -> Display {
             .label
             .filter(|label| !cursor_on_it && !label.is_empty() && !label.contains('\n'));
         let start = text.len();
-        let run = TextRun {
-            strikethrough: link
-                .strikethrough
-                .then_some(StrikethroughStyle {
-                    thickness: px(1.),
-                    color: Some(accent),
-                })
-                .or(base.strikethrough),
-            ..link_run.clone()
-        };
         let shown = label
             .as_ref()
             .map_or(&content[range.clone()], |l| l.as_str());
-        push(&mut text, shown, &run);
+        push(&mut text, shown, &link_run);
         if label.is_some() {
             map.replaced.push((range.clone(), start..text.len()));
         }

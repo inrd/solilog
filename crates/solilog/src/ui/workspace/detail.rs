@@ -33,8 +33,8 @@ use gpui::{
     IntoElement, ScrollHandle, Subscription, Task, Window, div, prelude::*, px,
 };
 use solilog_core::{
-    Activity, Db, Decision, DecisionOwner, Issue, IssueEdit, IssueId, Note, format_age,
-    issue_mentions, normalize_description, web_links,
+    Activity, ActivityKind, Db, Decision, DecisionOwner, Issue, IssueEdit, IssueId, Note, Status,
+    format_age, issue_mentions, normalize_description, web_links,
 };
 
 use super::Workspace;
@@ -227,10 +227,18 @@ impl Workspace {
                     .iter()
                     .chain(&self.archive.issues)
                     .find(|i| i.id == id)?;
+                // A closed issue is marked by its status, not struck
+                // through (that reads as deleted). After the title: GPUI
+                // wraps after any symbol, and a leading mark was left
+                // alone at the end of the line above.
+                let label = match issue.status {
+                    Status::Done => format!("{} ✓", issue.title),
+                    Status::Cancelled => format!("{} ✗", issue.title),
+                    _ => issue.title.clone(),
+                };
                 Some(Link {
                     range,
-                    label: Some(issue.title.clone().into()),
-                    strikethrough: issue.status.is_closed(),
+                    label: Some(label.into()),
                     action: Box::new(issue::Open { id: Some(id) }),
                 })
             });
@@ -239,7 +247,6 @@ impl Workspace {
             .map(|range| Link {
                 range: range.clone(),
                 label: None,
-                strikethrough: false,
                 action: Box::new(workspace::OpenUrl {
                     url: text[range.clone()].to_string(),
                 }),
@@ -562,8 +569,19 @@ impl Workspace {
         let unreviewed_banner = issue.unreviewed.then(|| {
             const MAX_SHOWN: usize = 5;
             let focus = focus.clone();
-            let shown = detail.unreviewed_activities.iter().take(MAX_SHOWN);
-            let extra = detail.unreviewed_activities.len().saturating_sub(MAX_SHOWN);
+            // In review, the review panel above already shows the request:
+            // leave it out here, unless nothing else is unreviewed.
+            let in_review = issue.status == Status::InReview;
+            let mut listed: Vec<&Activity> = detail
+                .unreviewed_activities
+                .iter()
+                .filter(|a| !(in_review && a.kind == ActivityKind::ReviewRequested))
+                .collect();
+            if listed.is_empty() {
+                listed = detail.unreviewed_activities.iter().collect();
+            }
+            let extra = listed.len().saturating_sub(MAX_SHOWN);
+            let shown = listed.into_iter().take(MAX_SHOWN);
             div()
                 .relative()
                 .flex()
@@ -659,6 +677,12 @@ impl Workspace {
         let overwrites = overwrite::render_overwrites(detail, &focus, &t);
 
         let agent_description = !issue.description.is_empty() && issue.description_by.is_agent();
+        // Room to write only while writing: otherwise the description is
+        // as tall as its text, with no gap before what follows.
+        let editing_description = detail
+            .description
+            .focus_handle(cx)
+            .is_focused(window);
 
         let body = div()
             .flex()
@@ -697,7 +721,7 @@ impl Workspace {
                     // below its wrapped text in wide windows and leaks into
                     // what follows.
                     .flex_shrink_0()
-                    .min_h(px(120.))
+                    .when(editing_description, |s| s.min_h(px(120.)))
                     .line_height(px(22.))
                     .when(t.is_bevel(), |s| s.px_2().py_1().bg(t.colors.input))
                     .when(agent_description, |s| {
