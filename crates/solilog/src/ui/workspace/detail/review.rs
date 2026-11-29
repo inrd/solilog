@@ -103,6 +103,61 @@ pub(super) fn button(
 }
 
 impl Workspace {
+    /// Whether the list is a review queue: filtered on unreviewed changes or
+    /// on triage, or on the In Review status alone. Answering a review there
+    /// moves on to the next issue (`advance_after_review`).
+    fn is_review_queue(&self) -> bool {
+        let filter = &self.scope.filter;
+        filter.unreviewed || filter.awaiting_triage || filter.statuses == [Status::InReview]
+    }
+
+    /// Before answering the reviews of `ids`: the open issue's row in the
+    /// list, when it is the one answered and the list is a review queue.
+    /// Pass it to `advance_after_review` once the answer is saved.
+    pub(in crate::ui::workspace) fn review_position(&self, ids: &[IssueId]) -> Option<usize> {
+        let open = self.detail.as_ref()?.issue.id;
+        if ids != [open] || self.showing_archive || !self.is_review_queue() {
+            return None;
+        }
+        self.list.issues.iter().position(|i| i.id == open)
+    }
+
+    /// After a review answer was saved (and the data reloaded), with
+    /// `from` from `review_position`: when the open issue has left the
+    /// list, opens the next one that still needs an answer, or goes back
+    /// to the list when none is left. Shows `notice`, saying where it went.
+    pub(in crate::ui::workspace) fn advance_after_review(
+        &mut self,
+        from: Option<usize>,
+        notice: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let still_listed = self
+            .detail
+            .as_ref()
+            .is_some_and(|d| self.list.issues.iter().any(|i| i.id == d.issue.id));
+        let notice = match from {
+            Some(_) if still_listed => notice,
+            Some(from) => match self.list.next_to_review(from) {
+                Some(ix) => {
+                    let id = self.list.issues[ix].id;
+                    self.list.select(ix);
+                    self.open_issue(id, window, cx);
+                    format!("{notice}, now {id}")
+                }
+                None => {
+                    self.close_detail(cx);
+                    window.focus(&self.list_focus);
+                    format!("{notice}. Nothing left to review")
+                }
+            },
+            None => notice,
+        };
+        self.footer.notice = Some(notice);
+        cx.notify();
+    }
+
     /// The target issues that are in review; an error is shown when there
     /// is none.
     fn target_issues_in_review(&mut self, cx: &mut Context<Self>) -> Vec<IssueId> {
@@ -122,27 +177,28 @@ impl Workspace {
     pub(in crate::ui::workspace) fn on_approve(
         &mut self,
         _: &Approve,
-        _: &mut Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         let ids = self.target_issues_in_review(cx);
         if ids.is_empty() {
             return;
         }
+        let from = self.review_position(&ids);
         if self.report(self.db.approve_issues(&ids, ""), cx).is_some() {
             self.reload(cx);
-            self.footer.notice = Some(match ids.as_slice() {
+            let notice = match ids.as_slice() {
                 [id] => format!("Approved {id}"),
                 many => format!("Approved {} issues", many.len()),
-            });
-            cx.notify();
+            };
+            self.advance_after_review(from, notice, window, cx);
         }
     }
 
     pub(in crate::ui::workspace) fn on_decline(
         &mut self,
         _: &Decline,
-        _: &mut Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         let ids: Vec<IssueId> = self
@@ -158,13 +214,14 @@ impl Workspace {
             }
             return;
         }
+        let from = self.review_position(&ids);
         if self.report(self.db.decline_issues(&ids, ""), cx).is_some() {
             self.reload(cx);
-            self.footer.notice = Some(match ids.as_slice() {
+            let notice = match ids.as_slice() {
                 [id] => format!("Declined {id}"),
                 many => format!("Declined {} issues", many.len()),
-            });
-            cx.notify();
+            };
+            self.advance_after_review(from, notice, window, cx);
         }
     }
 
@@ -198,16 +255,17 @@ impl Workspace {
                 cx,
             );
         };
+        let from = self.review_position(&ids);
         if self
             .report(self.db.send_back_issues(&ids, message), cx)
             .is_some()
         {
             self.reload(cx);
-            self.footer.notice = Some(match ids.as_slice() {
+            let notice = match ids.as_slice() {
                 [id] => format!("Sent {id} back"),
                 many => format!("Sent {} issues back", many.len()),
-            });
-            cx.notify();
+            };
+            self.advance_after_review(from, notice, window, cx);
         }
     }
 

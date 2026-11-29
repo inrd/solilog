@@ -31,6 +31,10 @@ the scheme in AGENTS.md ("Versions and releases").
 
 ### Changed
 
+- Reviewing goes faster: in the Unreviewed view (or a list filtered on
+  triage, or on In Review alone), accepting, declining, approving or sending
+  back the open issue opens the next one waiting for you, and goes back to
+  the list when none is left.
 - Notes are written like chat messages: `Enter` (or the new "Add note"
   button) adds the note and keeps the field ready for the next one, and
   `Shift-Enter` starts a new line. `cmd-enter` still works.

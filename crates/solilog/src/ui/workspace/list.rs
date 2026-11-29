@@ -65,6 +65,19 @@ impl ListState {
         self.selected_index().map(|ix| &self.issues[ix])
     }
 
+    /// The row of the issue to review after the one that was at row `from`
+    /// was answered: the first issue from there on that still needs an
+    /// answer (unreviewed, awaiting triage or in review), else the
+    /// nearest one before it.
+    pub fn next_to_review(&self, from: usize) -> Option<usize> {
+        let needs_answer =
+            |i: &Issue| i.unreviewed || i.awaiting_triage || i.status == Status::InReview;
+        let from = from.min(self.issues.len());
+        (from..self.issues.len())
+            .find(|&ix| needs_answer(&self.issues[ix]))
+            .or_else(|| (0..from).rev().find(|&ix| needs_answer(&self.issues[ix])))
+    }
+
     /// The index of the last listed issue (0 when there are none).
     pub fn last_index(&self) -> usize {
         self.issues.len().saturating_sub(1)
@@ -164,7 +177,7 @@ mod tests {
     use solilog_core::{Db, NewIssue};
 
     use super::*;
-    use Status::{Done, InProgress, Todo};
+    use Status::{Done, InProgress, InReview, Todo};
 
     /// One issue per status, in that order, with ids 1, 2, 3…
     fn issues(statuses: &[Status]) -> Vec<Issue> {
@@ -280,6 +293,26 @@ mod tests {
         // Nothing left.
         list.set_issues(Vec::new(), list.selected_index());
         assert_eq!(list.selected, None);
+    }
+
+    #[test]
+    fn the_next_issue_to_review_is_the_first_needing_an_answer_from_the_row_on() {
+        let mut list = ListState::default();
+        let mut all = issues(&[Todo, Todo, InReview, Todo, Todo]);
+        all[0].unreviewed = true;
+        all[4].awaiting_triage = true;
+        // Listed: in review (3) first, then the to-dos 1, 2, 4, 5.
+        list.set_issues(all, None);
+        assert_eq!(ids(&list.issues), [3, 1, 2, 4, 5]);
+
+        assert_eq!(list.next_to_review(0), Some(0), "in review");
+        assert_eq!(list.next_to_review(2), Some(4), "skips 2 and 4");
+        assert_eq!(list.next_to_review(5), Some(4), "past the end: the last one");
+        list.issues[4].awaiting_triage = false;
+        assert_eq!(list.next_to_review(2), Some(1), "none after: the nearest before");
+        list.issues[1].unreviewed = false;
+        list.issues[0].status = Done;
+        assert_eq!(list.next_to_review(0), None);
     }
 
     #[test]

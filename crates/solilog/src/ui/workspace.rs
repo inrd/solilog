@@ -1063,7 +1063,7 @@ impl Workspace {
     fn on_mark_reviewed(
         &mut self,
         _: &issue::MarkReviewed,
-        _: &mut Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         let ids: Vec<IssueId> = self
@@ -1075,16 +1075,17 @@ impl Workspace {
         if ids.is_empty() {
             return;
         }
+        let from = self.review_position(&ids);
         if self
             .report(self.db.mark_issues_reviewed(&ids), cx)
             .is_some()
         {
             self.reload(cx);
-            self.footer.notice = Some(match ids.as_slice() {
+            let notice = match ids.as_slice() {
                 [id] => format!("Marked {id} reviewed"),
                 many => format!("Marked {} issues reviewed", many.len()),
-            });
-            cx.notify();
+            };
+            self.advance_after_review(from, notice, window, cx);
         }
     }
 
