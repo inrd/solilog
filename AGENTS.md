@@ -31,7 +31,7 @@ crates/solilog/        one binary: GUI (src/ui/) + CLI (src/cli/)
   src/ui/workspace.rs  main view; action handlers
   src/ui/workspace/    parts of the main view (sidebar, …)
 packaging/icon.svg     app icon, for both systems
-packaging/macos/       Solilog.icns (from icon.svg via icon.sh), Info.plist
+packaging/macos/       Solilog.icns (from icon.svg via icon.sh), Info.plist, dev-launcher.sh (Solilog Dev)
 packaging/linux/       .desktop file (named after the app id, `APP_ID` in ui/mod.rs)
 Makefile               common tasks, install (macOS bundle; Linux desktop entry)
 CHANGELOG.md           user-visible changes per release; see "Versions and releases"
@@ -384,11 +384,25 @@ cargo run                              # GUI
 cargo run -- issue ls --json           # CLI
 SOLILOG_DB=/tmp/scratch.db cargo run -- issue create "test"   # isolated DB
 make bundle                            # target/release/Solilog.app
+make dev                               # "Solilog Dev" on a fresh demo database (see below)
 make install                           # /Applications + CLI link in ~/.local/bin
 make cut-release V=0.2.0               # version, commit and tag a release
 ```
 
 Keep the build free of warnings and clippy lints.
+
+## Trying a change in the app (macOS)
+
+`make dev` builds `target/debug/Solilog Dev.app` and opens it on a fresh
+demo database. It has its own name and bundle id
+(`dev.solilog.Solilog.dev`), so it runs next to the installed Solilog and
+screen-control tools can be granted it alone: an agent checking a UI change
+asks for access to "Solilog Dev", never "Solilog" (that one has the user's
+real data). Its launcher (`packaging/macos/dev-launcher.sh`) never opens the
+real database: without `SOLILOG_DB` it uses a demo database and config in
+the user's temporary directory (`getconf DARWIN_USER_TEMP_DIR`, then
+`solilog-dev/`). `make dev` quits a running Solilog Dev and starts over with
+a fresh one; `make dev-app` only rebuilds the bundle.
 
 ## Screenshots
 

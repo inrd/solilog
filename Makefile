@@ -17,18 +17,45 @@ DATA_DIR ?= $(HOME)/.local/share
 
 VERSION := $(shell sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
 APP     := target/release/Solilog.app
+DEV_APP := target/debug/Solilog Dev.app
+DEV_ID  := $(APP_ID).dev
+# Where Solilog Dev keeps its demo data; same as in dev-launcher.sh.
+DEV_DIR  = $(shell getconf DARWIN_USER_TEMP_DIR)solilog-dev
 MACOS   := packaging/macos
 LINUX   := packaging/linux
 DESKTOP := $(DATA_DIR)/applications/$(APP_ID).desktop
 ICON    := $(DATA_DIR)/icons/hicolor/scalable/apps/$(APP_ID).svg
 
-.PHONY: help run demo screenshot test test-core snapshots clippy check release cut-release bundle install uninstall icon clean
+.PHONY: help run dev dev-app demo screenshot test test-core snapshots clippy check release cut-release bundle install uninstall icon clean
 
 help: ## List the targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  %-10s %s\n", $$1, $$2}'
 
 run: ## Run the desktop app (debug build)
 	$(CARGO) run
+
+dev-app: ## Build "target/debug/Solilog Dev.app": a debug build with its own bundle id that never opens the real database (macOS)
+ifneq ($(UNAME),Darwin)
+	@echo "dev-app: macOS only" >&2; exit 1
+endif
+	$(CARGO) build -p solilog
+	rm -rf "$(DEV_APP)"
+	mkdir -p "$(DEV_APP)/Contents/MacOS" "$(DEV_APP)/Contents/Resources"
+	cp target/debug/solilog "$(DEV_APP)/Contents/MacOS/solilog"
+	sed 's|@REPO@|$(CURDIR)|g' $(MACOS)/dev-launcher.sh > "$(DEV_APP)/Contents/MacOS/solilog-dev"
+	chmod +x "$(DEV_APP)/Contents/MacOS/solilog-dev"
+	cp $(MACOS)/Solilog.icns "$(DEV_APP)/Contents/Resources/Solilog Dev.icns"
+	sed -e 's/@VERSION@/$(VERSION)/g' \
+	    -e 's|<string>$(APP_ID)</string>|<string>$(DEV_ID)</string>|' \
+	    -e 's|<string>Solilog</string>|<string>Solilog Dev</string>|g' \
+	    -e 's|<string>solilog</string>|<string>solilog-dev</string>|' \
+	    $(MACOS)/Info.plist > "$(DEV_APP)/Contents/Info.plist"
+	codesign --force --sign - "$(DEV_APP)"
+
+dev: dev-app ## Open Solilog Dev on a fresh demo database, quitting a running one first (macOS)
+	-osascript -e 'if application id "$(DEV_ID)" is running then quit app id "$(DEV_ID)"'
+	rm -rf "$(DEV_DIR)"
+	open -n "$(DEV_APP)"
 
 demo: release ## Run the app on a fresh demo database
 	@db="$$(mktemp -d)/solilog.db" && scripts/demo-db.sh "$$db" && SOLILOG_DB="$$db" target/release/solilog
