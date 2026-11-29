@@ -186,6 +186,18 @@ impl Render for Tooltip {
     }
 }
 
+/// A tooltip naming an icon or control, for GPUI's `.tooltip(…)` (on an
+/// element with an id). Looks like the tooltips of cropped text.
+pub fn tooltip(
+    text: impl Into<SharedString>,
+) -> impl Fn(&mut Window, &mut App) -> gpui::AnyView + 'static {
+    let text = text.into();
+    move |_, cx| {
+        cx.new(|_| Tooltip { text: text.clone() })
+            .into()
+    }
+}
+
 /// Text inside a `.truncate()` container that shows its full contents in a
 /// tooltip when GPUI actually truncated it.
 pub fn truncated_text(id: impl Into<ElementId>, text: impl Into<SharedString>) -> TruncatedText {

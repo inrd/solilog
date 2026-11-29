@@ -53,7 +53,7 @@ use super::keymap;
 use super::picker::{Picker, PickerEvent, PickerItem};
 use super::status_icon::status_icon;
 use super::text_input::{Submit, TextInput};
-use super::tooltip::truncated_text;
+use super::tooltip::{tooltip, truncated_text};
 use super::{SHOW_IN_FILE_MANAGER, assets, theme};
 use archive::{ArchiveItem, ArchiveState};
 use chip_row::chip_row;
@@ -1463,6 +1463,7 @@ impl Workspace {
         &self,
         ix: usize,
         issue: &Issue,
+        columns: RowColumns,
         list_focused: bool,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
@@ -1628,28 +1629,11 @@ impl Workspace {
                         issue.title.clone(),
                     )),
             )
-            .when(!issue.description.is_empty(), |row| {
-                row.child(description_icon(row_muted))
-            })
-            .when(!issue.attachments.is_empty(), |row| {
-                row.child(attachments_icon(row_muted, t.is_pixel_icons()))
-            })
-            .children(
-                issue
-                    .checklist_progress()
-                    .map(|(done, total)| checklist_badge(done, total, row_accent, row_muted)),
-            )
-            .when(issue.is_waiting(), |row| {
-                row.child(waiting_badge(
-                    issue.waiting_on.len(),
-                    row_muted,
-                    t.is_pixel_icons(),
-                ))
-            })
             .when(issue.unreviewed, |row| {
                 row.child(unreviewed_badge(&issue.unreviewed_actors, row_accent))
             })
             .child(self.issue_chips(issue, painted, &t))
+            .child(row_markers(issue, columns, row_accent, row_muted, &t))
     }
 
     /// An issue's project and label chips, in a row that gives way to the
@@ -1692,7 +1676,8 @@ impl Workspace {
     }
 
     /// Header of an issue list section: the status and how many issues it
-    /// has. Clicking it collapses or expands the section.
+    /// has ("3 hidden" when collapsed). Clicking it collapses or expands
+    /// the section.
     fn status_header(
         &self,
         status: Status,
@@ -1701,19 +1686,25 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let t = theme::current(cx);
-        div()
+        let count = if collapsed {
+            format!("{count} hidden")
+        } else {
+            count.to_string()
+        };
+        let header = div()
             .id(("status-section", status.list_rank()))
             .flex()
             .items_center()
             .gap_2()
-            .px_4()
-            .pt_3()
-            .pb_1()
-            .text_size(px(12.))
-            .text_color(t.colors.text_muted)
+            // The padding lines the icon up with the rows' status icons.
+            .px_1()
+            .ml(px(-4.))
+            .rounded(t.radius_sm())
+            .cursor_pointer()
+            .hover(|s| s.bg(t.colors.hover))
             .child(status_icon(status, &t))
             .child(div().text_color(t.colors.text).child(status.label()))
-            .child(count.to_string())
+            .child(count)
             .child(
                 svg()
                     .path(assets::icon_for(
@@ -1733,7 +1724,15 @@ impl Workspace {
                     status: Some(status),
                 };
                 window.dispatch_action(action.boxed_clone(), cx);
-            }))
+            }));
+        div()
+            .flex()
+            .px_4()
+            .pt_3()
+            .pb_1()
+            .text_size(px(12.))
+            .text_color(t.colors.text_muted)
+            .child(header)
     }
 
     /// Highlights the issue at `ix` to act on it with the mouse: within the
@@ -1799,6 +1798,97 @@ fn of_issues(issues: &[Issue]) -> String {
     match issues.len() {
         0 | 1 => String::new(),
         n => format!(" ({n} issues)"),
+    }
+}
+
+/// Which markers the listed issues have: each gets a column at the end of
+/// every row (empty where an issue doesn't have it), so they line up; a
+/// marker no listed issue has takes no room.
+#[derive(Clone, Copy, Default)]
+struct RowColumns {
+    description: bool,
+    attachments: bool,
+    checklist: bool,
+    waiting: bool,
+}
+
+impl RowColumns {
+    fn of(issues: &[Issue]) -> Self {
+        issues.iter().fold(Self::default(), |c, i| Self {
+            description: c.description || !i.description.is_empty(),
+            attachments: c.attachments || !i.attachments.is_empty(),
+            checklist: c.checklist || i.checklist_progress().is_some(),
+            waiting: c.waiting || i.is_waiting(),
+        })
+    }
+}
+
+/// Column widths of the row markers.
+const DESCRIPTION_COLUMN: f32 = 12.;
+const ATTACHMENTS_COLUMN: f32 = 13.;
+/// Fits "✓ 3/12"; longer counts widen their row's column.
+const CHECKLIST_COLUMN: f32 = 42.;
+const WAITING_COLUMN: f32 = 28.;
+
+/// The end of an issue's row: its markers (description, attachments,
+/// checklist progress, open dependencies), each in its column and named
+/// by a tooltip.
+fn row_markers(
+    issue: &Issue,
+    columns: RowColumns,
+    accent: gpui::Hsla,
+    muted: gpui::Hsla,
+    t: &theme::Theme,
+) -> impl IntoElement + use<> {
+    let n = issue.id.0 as u64;
+    let pixel = t.is_pixel_icons();
+    let slot =
+        |id: &'static str, width: f32| div().id((id, n)).flex().flex_none().min_w(px(width));
+    let description = columns.description.then(|| {
+        slot("row-description", DESCRIPTION_COLUMN).when(!issue.description.is_empty(), |s| {
+            s.child(description_icon(muted))
+                .tooltip(tooltip("Has a description"))
+        })
+    });
+    let attachments = columns.attachments.then(|| {
+        let count = issue.attachments.len();
+        slot("row-attachments", ATTACHMENTS_COLUMN).when(count > 0, |s| {
+            s.child(attachments_icon(muted, pixel))
+                .tooltip(tooltip(plural(count, "attachment")))
+        })
+    });
+    let checklist = columns.checklist.then(|| {
+        let progress = issue.checklist_progress();
+        slot("row-checklist", CHECKLIST_COLUMN).when_some(progress, |s, (done, total)| {
+            s.child(checklist_badge(done, total, accent, muted))
+                .tooltip(tooltip(format!("Checklist: {done} of {total} done")))
+        })
+    });
+    let waiting = columns.waiting.then(|| {
+        let open = &issue.waiting_on;
+        slot("row-waiting", WAITING_COLUMN).when(issue.is_waiting(), |s| {
+            let ids: Vec<String> = open.iter().map(ToString::to_string).collect();
+            s.child(waiting_badge(open.len(), muted, pixel))
+                .tooltip(tooltip(format!("Waiting on {}", ids.join(", "))))
+        })
+    });
+    div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap_3()
+        .children(description)
+        .children(attachments)
+        .children(checklist)
+        .children(waiting)
+}
+
+/// "1 attachment", "3 attachments".
+fn plural(n: usize, noun: &str) -> String {
+    if n == 1 {
+        format!("1 {noun}")
+    } else {
+        format!("{n} {noun}s")
     }
 }
 
@@ -2350,6 +2440,7 @@ impl Workspace {
         // can find a row.
         let mut rows = Vec::new();
         let mut ix = 0;
+        let columns = RowColumns::of(&self.list.issues);
         for &(status, count) in &self.list.sections {
             let collapsed = self.list.collapsed_statuses.contains(&status);
             rows.push(
@@ -2361,7 +2452,7 @@ impl Workspace {
             }
             while let Some(issue) = self.list.issues.get(ix).filter(|i| i.status == status) {
                 rows.push(
-                    self.render_issue(ix, issue, list_focused, cx)
+                    self.render_issue(ix, issue, columns, list_focused, cx)
                         .into_any_element(),
                 );
                 ix += 1;

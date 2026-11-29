@@ -17,6 +17,7 @@ use crate::ui::actions::{filter, issue};
 use crate::ui::picker::PickerItem;
 use crate::ui::status_icon::status_icon;
 use crate::ui::theme;
+use crate::ui::tooltip::tooltip;
 
 /// Adds `name` to `names`, or removes it if present (case-insensitive).
 fn toggle(names: &mut Vec<String>, name: String) {
@@ -500,12 +501,17 @@ fn status_bar(filter: &IssueFilter, cx: &mut Context<Workspace>) -> impl IntoEle
                 status.key()
             )))
             .relative()
-            .size(px(20.))
+            .h(px(20.))
+            .min_w(px(20.))
             .flex()
             .flex_none()
             .items_center()
             .justify_center()
+            .gap_1()
+            // A chosen status is named next to its icon.
+            .when(chosen, |s| s.pl(px(2.)).pr_1p5())
             .rounded(t.radius_sm())
+            .tooltip(tooltip(status.label()))
             .cursor_pointer()
             .when(chosen && !t.is_bevel(), |s| s.bg(t.colors.highlight))
             .when(chosen && t.is_bevel(), |s| s.bg(t.colors.hover))
@@ -518,7 +524,19 @@ fn status_bar(filter: &IssueFilter, cx: &mut Context<Workspace>) -> impl IntoEle
                 window.dispatch_action(action.boxed_clone(), cx);
             }))
             .child(status_icon(status, &t))
-            .when(chosen, |s| s.children(t.sunken_bevel_thin()))
+            .when(chosen, |s| {
+                s.child(
+                    div()
+                        .line_height(px(18.))
+                        .text_color(if t.is_bevel() {
+                            t.colors.text
+                        } else {
+                            t.colors.highlight_text
+                        })
+                        .child(status.label()),
+                )
+                .children(t.sunken_bevel_thin())
+            })
     });
     div()
         .ml_auto()

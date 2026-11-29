@@ -65,6 +65,12 @@ the scheme in AGENTS.md ("Versions and releases").
 - The open issue's header says "Saving…" while your edits wait to be saved
   and "Saved" for a moment after, instead of a permanent "Saved as you
   type".
+- The issue list is easier to scan: the description, attachment, checklist
+  and waiting markers sit in columns at the end of each row, lined up from
+  row to row, and each one says what it means when you point at it. The
+  status filter names each status on hover and shows the name of the ones
+  you picked, and a collapsed section says how many issues it hides
+  ("Backlog 3 hidden").
 
 ### Fixed
 
