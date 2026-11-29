@@ -6,7 +6,8 @@
 //! column instead, after the description (see `render_detail`).
 
 use gpui::{
-    Action, AnyElement, ClickEvent, Context, FocusHandle, IntoElement, div, prelude::*, px,
+    Action, AnyElement, ClickEvent, Context, FocusHandle, IntoElement, SharedString, div,
+    prelude::*, px,
 };
 use solilog_core::{Actor, format_age};
 
@@ -19,8 +20,30 @@ use crate::ui::actions::issue::{
 use crate::ui::status_icon::status_icon;
 use crate::ui::theme;
 
-/// Width of the side pane.
-pub(super) const WIDTH: f32 = 280.;
+/// Width of the side pane until the user drags its edge.
+pub(in crate::ui::workspace) const DEFAULT_WIDTH: f32 = 280.;
+/// The narrowest and widest the pane can be dragged.
+const MIN_WIDTH: f32 = 220.;
+const MAX_WIDTH: f32 = 560.;
+
+/// A width the pane can have, given the room for both columns.
+pub(in crate::ui::workspace) fn clamp_width(width: f32, available: f32) -> f32 {
+    let max = (available - MIN_MAIN_WIDTH).min(MAX_WIDTH);
+    width.min(max).max(MIN_WIDTH)
+}
+
+/// Dragged to resize the pane (its left edge).
+pub(in crate::ui::workspace) struct ResizeAside;
+
+/// What a drag of the pane's edge shows under the pointer: nothing, the
+/// pane itself follows.
+pub(super) struct ResizeGhost;
+
+impl Render for ResizeGhost {
+    fn render(&mut self, _: &mut gpui::Window, _: &mut Context<Self>) -> impl IntoElement {
+        div()
+    }
+}
 
 /// The narrowest the main column gets beside the pane; narrower, the pane's
 /// sections go into the main column.
@@ -64,8 +87,14 @@ impl Workspace {
                 )
                 .child(div().flex_1().min_w_0().child(value))
         };
-        // The author below the time: agent names are long.
+        // The author below the time: agent names are long. "you", as in
+        // decisions and notes.
         let when = |time: i64, by: &Actor| {
+            let by = if by.is_user() {
+                "you".to_owned()
+            } else {
+                by.to_string()
+            };
             div()
                 .flex()
                 .flex_col()
@@ -118,14 +147,18 @@ impl Workspace {
         let projects = &detail.issue().projects;
         let chips = projects
             .iter()
-            .map(|p| project_chip(p.clone(), t).into_any_element())
+            .map(|p| {
+                let remove = RemoveFromProject {
+                    project: Some(p.clone()),
+                };
+                (project_chip(p.clone(), t).into_any_element(), remove.boxed_clone())
+            })
             .collect();
         chips_section(
             "Projects",
             "aside-projects",
             chips,
             AddToProject::default().boxed_clone(),
-            RemoveFromProject::default().boxed_clone(),
             "In no project",
             &detail.focus,
             t,
@@ -136,14 +169,19 @@ impl Workspace {
         let labels = &detail.issue().labels;
         let chips = labels
             .iter()
-            .map(|l| chip(l.clone(), self.label_chip_color(l, t), t).into_any_element())
+            .map(|l| {
+                let remove = RemoveLabel {
+                    label: Some(l.clone()),
+                };
+                let chip = chip(l.clone(), self.label_chip_color(l, t), t);
+                (chip.into_any_element(), remove.boxed_clone())
+            })
             .collect();
         chips_section(
             "Labels",
             "aside-labels",
             chips,
             AddLabel::default().boxed_clone(),
-            RemoveLabel::default().boxed_clone(),
             "No labels",
             &detail.focus,
             t,
@@ -151,34 +189,60 @@ impl Workspace {
     }
 }
 
-/// A section of chips, with "+ Add" and, when there are chips, "Remove"
-/// (each opening its picker).
-#[allow(clippy::too_many_arguments)]
+/// A section of chips, each with its remove action (a × over its corner
+/// while the pointer is on it), and "+ Add" (opening its picker).
 fn chips_section(
     title: &'static str,
     id: &'static str,
-    chips: Vec<AnyElement>,
+    chips: Vec<(AnyElement, Box<dyn Action>)>,
     add: Box<dyn Action>,
-    remove: Box<dyn Action>,
     empty: &'static str,
     focus: &FocusHandle,
     t: &theme::Theme,
 ) -> impl IntoElement + use<> {
     let count = chips.len();
-    let mut actions = Vec::new();
-    if count > 0 {
-        actions.push(
-            section_action((id, 0u64), "Remove", remove, Some(focus.clone()), t).into_any_element(),
-        );
-    }
-    actions
-        .push(section_action((id, 1u64), "+ Add", add, Some(focus.clone()), t).into_any_element());
+    let add = section_action((id, 0u64), "+ Add", add, Some(focus.clone()), t);
+    let chips = chips.into_iter().enumerate().map(|(i, (chip, remove))| {
+        let group = SharedString::from(format!("{id}-{i}"));
+        let focus = focus.clone();
+        let remove = div()
+            .id((id, i as u64 + 1))
+            .absolute()
+            .top(px(-5.))
+            .right(px(-5.))
+            .size(px(14.))
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded(t.radius_sm())
+            .invisible()
+            .group_hover(group.clone(), |s| s.visible())
+            .cursor_pointer()
+            .bg(t.colors.surface)
+            .border_1()
+            .border_color(t.colors.border)
+            .text_size(px(10.))
+            .line_height(px(10.))
+            .text_color(t.colors.text_muted)
+            .hover(|s| s.bg(t.colors.highlight).text_color(t.colors.highlight_text))
+            .child("×")
+            .on_click(move |_: &ClickEvent, window, cx| {
+                cx.stop_propagation();
+                window.focus(&focus);
+                window.dispatch_action(remove.boxed_clone(), cx);
+            });
+        div().group(group).relative().child(chip).child(remove)
+    });
     div()
         .flex()
         .flex_col()
         .gap_2()
         .line_height(px(24.))
-        .child(section_header(title, section_count(count, t), actions))
+        .child(section_header(
+            title,
+            section_count(count, t),
+            [add.into_any_element()],
+        ))
         .child(if count == 0 {
             div()
                 .px_1()

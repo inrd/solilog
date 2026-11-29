@@ -484,6 +484,22 @@ impl Db {
         self.theme()
     }
 
+    /// The width of the open issue's side pane in the GUI, if the user
+    /// resized it (`None` means the default). Display only.
+    pub fn aside_width(&self) -> Result<Option<f32>> {
+        Ok(self
+            .setting("aside_width")?
+            .and_then(|w| w.parse::<f32>().ok())
+            .filter(|w| w.is_finite() && *w > 0.))
+    }
+
+    /// Saves the side pane's width (`None` resets it to the default).
+    pub fn set_aside_width(&self, width: Option<f32>) -> Result<Option<f32>> {
+        let width = width.filter(|w| w.is_finite() && *w > 0.);
+        self.set_setting("aside_width", width.map(|w| w.round().to_string()).as_deref())?;
+        self.aside_width()
+    }
+
     /// The database file, or `None` for an in-memory database.
     pub fn path(&self) -> Option<PathBuf> {
         self.conn
@@ -1563,5 +1579,18 @@ mod tests {
         assert_eq!(db.theme().unwrap().as_deref(), Some("mmx"));
         assert_eq!(db.set_theme(None).unwrap(), None);
         assert_eq!(db.theme().unwrap(), None);
+    }
+
+    #[test]
+    fn aside_width_round_trips() {
+        let db = Db::open_in_memory().unwrap();
+        assert_eq!(db.aside_width().unwrap(), None);
+        assert_eq!(db.set_aside_width(Some(331.6)).unwrap(), Some(332.));
+        assert_eq!(db.aside_width().unwrap(), Some(332.));
+        // Nonsense isn't saved.
+        assert_eq!(db.set_aside_width(Some(f32::NAN)).unwrap(), None);
+        assert_eq!(db.set_aside_width(Some(-5.)).unwrap(), None);
+        assert_eq!(db.set_aside_width(Some(300.)).unwrap(), Some(300.));
+        assert_eq!(db.set_aside_width(None).unwrap(), None);
     }
 }

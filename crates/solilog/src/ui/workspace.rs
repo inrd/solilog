@@ -250,6 +250,9 @@ pub struct Workspace {
     /// Width of the issue id column (list, archive, dependencies): fits
     /// the widest id in the database. Updated on every render.
     id_width: Pixels,
+    /// Width of the open issue's side pane, as the user dragged it (saved
+    /// in the database; see `detail/aside.rs`).
+    aside_width: f32,
     views: Vec<View>,
     /// Including done and archived ones.
     projects: Vec<Project>,
@@ -330,8 +333,14 @@ impl Workspace {
         })
         .detach();
 
+        let aside_width = db
+            .aside_width()
+            .ok()
+            .flatten()
+            .unwrap_or(detail::aside::DEFAULT_WIDTH);
         let mut this = Self {
             db,
+            aside_width,
             list: ListState::default(),
             all_issues: Vec::new(),
             archive: ArchiveState::default(),
@@ -2065,6 +2074,10 @@ impl Render for Workspace {
         let list_focused = self.list_focus.is_focused(window);
         div()
             .key_context("Workspace")
+            // Here rather than on the pane: the edge can be let go anywhere.
+            .on_drop(cx.listener(|this, _: &detail::aside::ResizeAside, _, cx| {
+                this.save_aside_width(this.aside_width, cx)
+            }))
             .on_action(cx.listener(Self::toggle_command_palette))
             .on_action(cx.listener(Self::on_new_issue))
             .on_action(cx.listener(Self::on_set_status))

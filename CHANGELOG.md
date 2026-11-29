@@ -53,6 +53,12 @@ the scheme in AGENTS.md ("Versions and releases").
   "Unreviewed changes". Nothing is struck through any more: finished
   checklist items are dimmed, and a mention of a closed issue ends with ✓
   (done) or ✗ (cancelled).
+- The open issue's side pane can be resized: drag its left edge (the width
+  is kept; double-click the edge to go back to the default). Its last line
+  fades out while there is more to scroll to. A project or label is
+  removed with the × on its chip, instead of a "Remove" button that opened
+  a list, and changes you made say "by you" rather than "by user". A cut-off
+  line under "Unreviewed changes" shows in full when you point at it.
 
 ### Fixed
 

@@ -15,7 +15,7 @@
 //! their titles except while the cursor is on them; web addresses open in
 //! the browser.
 
-mod aside;
+pub(super) mod aside;
 mod attachments;
 mod checklist;
 mod dependencies;
@@ -47,6 +47,7 @@ use crate::ui::actions::{
 use crate::ui::status_icon::status_icon;
 use crate::ui::text_input::{Changed, Link, Submit, TextInput};
 use crate::ui::theme;
+use crate::ui::tooltip::truncated_text;
 use checklist::Checklist;
 use notes::Notes;
 use overwrite::{Overwrites, TextField};
@@ -483,7 +484,8 @@ impl Workspace {
             0.
         };
         let available = f32::from(window.viewport_size().width) - sidebar;
-        let two_columns = available >= aside::MIN_MAIN_WIDTH + aside::WIDTH;
+        let two_columns = available >= aside::MIN_MAIN_WIDTH + aside::DEFAULT_WIDTH;
+        let aside_width = aside::clamp_width(self.aside_width, available);
         let issue = &detail.issue;
         let focus = detail.focus.clone();
         let back = div()
@@ -659,7 +661,10 @@ impl Workspace {
                                 .text_color(t.colors.text)
                                 .child(a.actor.to_string()),
                         )
-                        .child(div().flex_1().min_w_0().truncate().child(a.summary()))
+                        .child(div().flex_1().min_w_0().truncate().child(truncated_text(
+                            ("unreviewed-summary", a.id.0 as u64),
+                            a.summary(),
+                        )))
                         .child(div().flex_none().child(format_age(a.created_at)))
                 }))
                 .when(extra > 0, |s| {
@@ -756,36 +761,82 @@ impl Workspace {
             .child(issue_section(self.render_notes(detail, window, cx), &t));
 
         let aside = two_columns.then(|| {
+            // Fades the pane's last visible line into the background, so
+            // it shows there is more below. The content ends with as much
+            // padding, so nothing is left under it once scrolled down.
+            const FADE: f32 = 32.;
+            let bg = t.colors.background;
+            let fade = div()
+                .absolute()
+                .bottom_0()
+                .left_0()
+                .right_0()
+                .h(px(FADE))
+                .bg(gpui::linear_gradient(
+                    180.,
+                    gpui::linear_color_stop(bg.opacity(0.), 0.),
+                    gpui::linear_color_stop(bg, 1.),
+                ));
+            // The pane's left edge: drag it to resize the pane (saved),
+            // double-click it to go back to the default width.
+            let handle = div()
+                .id("issue-detail-aside-resize")
+                .absolute()
+                .top_0()
+                .bottom_0()
+                .left(px(-3.))
+                .w(px(6.))
+                .cursor(gpui::CursorStyle::ResizeLeftRight)
+                .hover(|s| s.bg(t.colors.divider))
+                .on_drag(aside::ResizeAside, |_, _, _, cx| {
+                    cx.new(|_| aside::ResizeGhost)
+                })
+                .on_click(cx.listener(|this, event: &ClickEvent, _, cx| {
+                    if event.click_count() == 2 {
+                        this.save_aside_width(aside::DEFAULT_WIDTH, cx);
+                    }
+                }));
             div()
-                .id("issue-detail-aside")
+                .relative()
                 .flex_none()
-                .w(px(aside::WIDTH))
+                .w(px(aside_width))
                 .min_h_0()
-                .overflow_y_scroll()
-                .border_l_1()
-                .border_color(t.colors.divider)
                 .flex()
                 .flex_col()
+                .border_l_1()
+                .border_color(t.colors.divider)
                 .child(
                     div()
+                        .id("issue-detail-aside")
+                        .flex_1()
+                        .min_h_0()
+                        .overflow_y_scroll()
                         .flex()
                         .flex_col()
-                        .flex_shrink_0()
-                        .px_4()
-                        .py_5()
-                        .children(
-                            self.render_aside_sections(detail, cx)
-                                .into_iter()
-                                .enumerate()
-                                .map(|(i, s)| {
-                                    if i == 0 {
-                                        s
-                                    } else {
-                                        issue_section(s, &t).into_any_element()
-                                    }
-                                }),
+                        .child(
+                            div()
+                                .flex()
+                                .flex_col()
+                                .flex_shrink_0()
+                                .px_4()
+                                .pt_5()
+                                .pb(px(FADE))
+                                .children(
+                                    self.render_aside_sections(detail, cx)
+                                        .into_iter()
+                                        .enumerate()
+                                        .map(|(i, s)| {
+                                            if i == 0 {
+                                                s
+                                            } else {
+                                                issue_section(s, &t).into_any_element()
+                                            }
+                                        }),
+                                ),
                         ),
                 )
+                .child(fade)
+                .child(handle)
         });
 
         let drag_bg = t.colors.selection;
@@ -803,6 +854,17 @@ impl Workspace {
                     .id("issue-detail")
                     .key_context(CONTEXT)
                     .track_focus(&focus)
+                    // The pane's edge follows the pointer; the width is
+                    // saved when it's let go (`Workspace::render`).
+                    .on_drag_move(cx.listener(
+                        |this, event: &gpui::DragMoveEvent<aside::ResizeAside>, _, cx| {
+                            let right = event.bounds.right();
+                            let width = f32::from(right - event.event.position.x);
+                            let available = f32::from(event.bounds.size.width);
+                            this.aside_width = aside::clamp_width(width, available);
+                            cx.notify();
+                        },
+                    ))
                     .on_action(cx.listener(Self::on_close_detail))
                     .on_action(cx.listener(Self::on_edit_title))
                     .on_action(cx.listener(Self::on_edit_description))
@@ -837,6 +899,14 @@ impl Workspace {
                     .child(self.render_detail_main(body, detail))
                     .children(aside),
             )
+    }
+
+    /// Sets the side pane's width and saves it for next time.
+    pub(super) fn save_aside_width(&mut self, width: f32, cx: &mut Context<Self>) {
+        self.aside_width = width;
+        let saved = (width != aside::DEFAULT_WIDTH).then_some(width);
+        self.report(self.db.set_aside_width(saved), cx);
+        cx.notify();
     }
 
     /// The main column's scroll area.
