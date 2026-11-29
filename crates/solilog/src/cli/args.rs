@@ -405,6 +405,13 @@ pub enum IssueCommand {
         /// Remove this link, by id (repeatable).
         #[arg(long, value_name = "LINK_ID", group = "fields")]
         remove_link: Vec<LinkId>,
+        /// Only edit if the issue's text is unchanged since you read it:
+        /// pass the `text_version` from that read (`issue show --json`, or
+        /// any write's `--json` output). If its title, description or
+        /// checklist text changed since, nothing is written and it fails;
+        /// read it again and merge your change into the current text.
+        #[arg(long, value_name = "TOKEN")]
+        if_text_version: Option<String>,
     },
     /// List the revisions of an issue's text, newest first: earlier titles,
     /// descriptions and checklist item texts, including deleted items.
@@ -620,7 +627,14 @@ pub enum ChecklistCommand {
     /// Uncheck an item.
     Uncheck { item: ChecklistItemId },
     /// Change the text of an item; `-` reads it from stdin.
-    Edit { item: ChecklistItemId, text: String },
+    Edit {
+        item: ChecklistItemId,
+        text: String,
+        /// Only edit if the issue's text is unchanged since you read it (see
+        /// `issue edit --if-text-version`).
+        #[arg(long, value_name = "TOKEN")]
+        if_text_version: Option<String>,
+    },
     /// Move an item before or after another item of the same checklist.
     #[command(group = clap::ArgGroup::new("placement").required(true))]
     Move {

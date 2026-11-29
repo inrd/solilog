@@ -29,6 +29,7 @@
     "reviewed_at": "<time>",
     "unreviewed": false,
     "unreviewed_actors": [],
-    "awaiting_triage": false
+    "awaiting_triage": false,
+    "text_version": "04d53794741726f2"
   }
 }

@@ -128,6 +128,49 @@ pub struct Issue {
     /// reviewed) or decline it ([`Db::decline_issues`](crate::Db::decline_issues)),
     /// and isn't ready meanwhile.
     pub awaiting_triage: bool,
+    /// A token that changes whenever the issue's text does: its title,
+    /// description, or a checklist item's text (or an item added or
+    /// deleted). Not status, labels or anything else. Passing the token read
+    /// to an edit ([`IssueEdit::if_text_version`],
+    /// [`Db::edit_checklist_item_if`](crate::Db::edit_checklist_item_if))
+    /// makes it fail instead of overwriting text changed since.
+    pub text_version: String,
+}
+
+/// [`Issue::text_version`] of an issue with this text: a 64-bit FNV-1a
+/// hash, in hex. Fixed, so a token stays valid across releases.
+pub(crate) fn text_version(title: &str, description: &str, checklist: &[ChecklistItem]) -> String {
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    let mut feed = |bytes: &[u8]| {
+        for &b in bytes.iter().chain(&[0]) {
+            hash ^= u64::from(b);
+            hash = hash.wrapping_mul(0x0100_0000_01b3);
+        }
+    };
+    feed(title.as_bytes());
+    feed(description.as_bytes());
+    for item in checklist {
+        feed(&item.id.0.to_le_bytes());
+        feed(item.text.as_bytes());
+    }
+    format!("{hash:016x}")
+}
+
+/// Fails when an issue's text changed since `expected` was its
+/// [`Issue::text_version`] (`None`: no check).
+pub(crate) fn check_text_version(issue: &Issue, expected: Option<&str>) -> anyhow::Result<()> {
+    if let Some(expected) = expected
+        && expected.trim() != issue.text_version
+    {
+        anyhow::bail!(
+            "{}'s text changed since text version {} (it is now {}): read the issue again, \
+             merge your change into its current text and retry; nothing was written",
+            issue.id,
+            expected.trim(),
+            issue.text_version
+        );
+    }
+    Ok(())
 }
 
 /// Whether an issue with these fields awaits the user's triage (see
@@ -314,6 +357,9 @@ pub struct IssueEdit {
     /// Other changes, applied in order after the text, in the same
     /// transaction.
     pub changes: Vec<IssueChange>,
+    /// Only make the edit if the issue's [`Issue::text_version`] is still
+    /// this one; otherwise fail and change nothing.
+    pub if_text_version: Option<String>,
 }
 
 /// Trims a title and checks that it is not empty.

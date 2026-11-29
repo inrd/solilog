@@ -29,6 +29,7 @@
     "unreviewed_actors": [
       "claude:contract-test"
     ],
-    "awaiting_triage": true
+    "awaiting_triage": true,
+    "text_version": "04d53794741726f2"
   }
 }

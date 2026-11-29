@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::Db;
 use crate::activity::{ActivityKind, Actor};
-use crate::issue::{Issue, IssueId};
+use crate::issue::{Issue, IssueId, check_text_version};
 use crate::order::{Ordered, Placement};
 use crate::revision::Field;
 
@@ -139,9 +139,24 @@ impl Db {
     /// Changes the text of a checklist item and returns its issue. The text
     /// it replaces is kept as a revision (see [`Db::issue_revisions`]).
     pub fn edit_checklist_item(&self, item: ChecklistItemId, text: &str) -> Result<Issue> {
+        self.edit_checklist_item_if(item, text, None)
+    }
+
+    /// [`Db::edit_checklist_item`], only if the issue's
+    /// [`Issue::text_version`] is still `if_text_version` (`None`: no
+    /// check); otherwise fails without writing.
+    pub fn edit_checklist_item_if(
+        &self,
+        item: ChecklistItemId,
+        text: &str,
+        if_text_version: Option<&str>,
+    ) -> Result<Issue> {
         let text = normalize_item_text(text)?;
         let tx = self.conn.unchecked_transaction()?;
         let (issue, old) = self.checklist_item(item)?;
+        if if_text_version.is_some() {
+            check_text_version(&self.get_issue(issue)?, if_text_version)?;
+        }
         if old != text {
             let author: Actor = self.conn.query_row(
                 "SELECT author FROM checklist_items WHERE id = ?1",
@@ -290,6 +305,27 @@ mod tests {
             .iter()
             .map(|i| (i.text.as_str(), i.done))
             .collect()
+    }
+
+    #[test]
+    fn conditional_item_edit() {
+        let db = Db::open_in_memory().unwrap();
+        let issue = db
+            .create_issue(&NewIssue::new("i").checklist(["a", "b"]))
+            .unwrap();
+        let (a, b) = (issue.checklist[0].id, issue.checklist[1].id);
+        let read = issue.text_version.clone();
+        // Someone else edits item b; editing a with the old token fails.
+        db.edit_checklist_item(b, "b2").unwrap();
+        let err = db
+            .edit_checklist_item_if(a, "a2", Some(&read))
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("changed since text version"), "{err}");
+        assert_eq!(texts(&db.get_issue(issue.id).unwrap())[0].0, "a");
+        let now = db.get_issue(issue.id).unwrap().text_version;
+        let edited = db.edit_checklist_item_if(a, "a2", Some(&now)).unwrap();
+        assert_eq!(texts(&edited), [("a2", false), ("b2", false)]);
     }
 
     #[test]

@@ -144,6 +144,7 @@ fn issue(out: &Output, db: &Db, cmd: IssueCommand) -> Result<()> {
             remove_dependency,
             add_link,
             remove_link,
+            if_text_version,
         } => {
             check_one_stdin([&title, &description].into_iter().flatten())?;
             // Projects first, so that `--remove-label` can drop a
@@ -170,6 +171,7 @@ fn issue(out: &Output, db: &Db, cmd: IssueCommand) -> Result<()> {
                     .map(|d| read_arg(d, "description"))
                     .transpose()?,
                 changes: changes.into_iter().flatten().collect(),
+                if_text_version,
             };
             out.issue(&db.edit_issue(id, &edit)?)
         }
@@ -303,9 +305,15 @@ fn checklist(out: &Output, db: &Db, cmd: ChecklistCommand) -> Result<()> {
         }
         ChecklistCommand::Check { item } => db.set_checklist_item_done(item, true)?,
         ChecklistCommand::Uncheck { item } => db.set_checklist_item_done(item, false)?,
-        ChecklistCommand::Edit { item, text } => {
-            db.edit_checklist_item(item, &read_arg(text, "text")?)?
-        }
+        ChecklistCommand::Edit {
+            item,
+            text,
+            if_text_version,
+        } => db.edit_checklist_item_if(
+            item,
+            &read_arg(text, "text")?,
+            if_text_version.as_deref(),
+        )?,
         ChecklistCommand::Move {
             item,
             before,

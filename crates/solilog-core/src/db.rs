@@ -21,7 +21,7 @@ use crate::checklist::normalize_item_text;
 use crate::filter::IssueFilter;
 use crate::issue::{
     Issue, IssueChange, IssueEdit, IssueId, NewIssue, Status, normalize_description,
-    normalize_title,
+    check_text_version, normalize_title, text_version,
 };
 use crate::label::normalize_label_name;
 use crate::order::{Ordered, Placement};
@@ -570,6 +570,7 @@ impl Db {
             issue.labels = labels.remove(&issue.id).unwrap_or_default();
             issue.projects = projects.remove(&issue.id).unwrap_or_default();
             issue.checklist = checklists.remove(&issue.id).unwrap_or_default();
+            issue.text_version = text_version(&issue.title, &issue.description, &issue.checklist);
             issue.attachments = attachments.remove(&issue.id).unwrap_or_default();
             issue.links = links.remove(&issue.id).unwrap_or_default();
             issue.unreviewed_actors = unreviewed.remove(&issue.id).unwrap_or_default();
@@ -611,6 +612,7 @@ impl Db {
             .checklists_per_issue(Some(id))?
             .remove(&id)
             .unwrap_or_default();
+        issue.text_version = text_version(&issue.title, &issue.description, &issue.checklist);
         issue.attachments = self
             .attachments_per_issue(Some(id))?
             .remove(&id)
@@ -675,10 +677,13 @@ impl Db {
 
     /// Changes one issue (title, description, then each of `edit.changes`
     /// in order), all or nothing, and returns it. The text it replaces is
-    /// kept as a revision (see [`Db::issue_revisions`]).
+    /// kept as a revision (see [`Db::issue_revisions`]). With
+    /// `edit.if_text_version`, fails without writing when the issue's text
+    /// changed since (see [`Issue::text_version`]).
     pub fn edit_issue(&self, id: IssueId, edit: &IssueEdit) -> Result<Issue> {
         let tx = self.conn.unchecked_transaction()?;
         let issue = self.get_issue(id)?;
+        check_text_version(&issue, edit.if_text_version.as_deref())?;
         if let Some(title) = &edit.title {
             let title = normalize_title(title)?;
             if issue.title != title {
@@ -990,6 +995,7 @@ fn issue_from_row(row: &Row) -> rusqlite::Result<Issue> {
         reviewed_at,
         unreviewed: false,
         unreviewed_actors: Vec::new(),
+        text_version: String::new(),
     })
 }
 
@@ -1093,6 +1099,104 @@ mod tests {
         // Setting the status an issue already has doesn't move it.
         db.set_status(c, Status::InProgress).unwrap();
         assert_eq!(titles(&db, &all), ["b", "a", "c"]);
+    }
+
+    #[test]
+    fn text_version_tracks_text_only() {
+        let db = Db::open_in_memory().unwrap();
+        let issue = db.create_issue(&NewIssue::new("title")).unwrap();
+        let v0 = issue.text_version.clone();
+        assert_eq!(v0.len(), 16);
+        // Same in listings.
+        let listed = db.list_issues(&IssueFilter::default()).unwrap();
+        assert_eq!(listed[0].text_version, v0);
+
+        // Not changed by status, labels or checking an item...
+        db.set_status(issue.id, Status::InProgress).unwrap();
+        db.update_issue(issue.id, &IssueChange::AddLabels(vec!["bug".into()]))
+            .unwrap();
+        assert_eq!(db.get_issue(issue.id).unwrap().text_version, v0);
+        let with_item = db
+            .add_checklist_items(issue.id, &["step".into()])
+            .unwrap();
+        let v1 = with_item.text_version.clone();
+        assert_ne!(v1, v0);
+        let item = with_item.checklist[0].id;
+        db.set_checklist_item_done(item, true).unwrap();
+        assert_eq!(db.get_issue(issue.id).unwrap().text_version, v1);
+
+        // ...but by every text: title, description, item text.
+        let mut seen = vec![v0, v1];
+        let mut check_new = |issue: Issue| {
+            assert!(!seen.contains(&issue.text_version));
+            seen.push(issue.text_version);
+        };
+        check_new(
+            db.edit_issue(
+                issue.id,
+                &IssueEdit {
+                    title: Some("renamed".into()),
+                    ..Default::default()
+                },
+            )
+            .unwrap(),
+        );
+        check_new(
+            db.edit_issue(
+                issue.id,
+                &IssueEdit {
+                    description: Some("spec".into()),
+                    ..Default::default()
+                },
+            )
+            .unwrap(),
+        );
+        check_new(db.edit_checklist_item(item, "step 1").unwrap());
+        check_new(db.delete_checklist_item(item).unwrap());
+    }
+
+    #[test]
+    fn conditional_edit() {
+        let db = Db::open_in_memory().unwrap();
+        let issue = db
+            .create_issue(&NewIssue::new("title").description("spec"))
+            .unwrap();
+        let read = issue.text_version.clone();
+
+        // The user changes the description after the agent read it.
+        db.edit_issue(
+            issue.id,
+            &IssueEdit {
+                description: Some("the user's spec".into()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let stale = IssueEdit {
+            description: Some("agent's spec".into()),
+            changes: vec![IssueChange::SetStatus(Status::Done)],
+            if_text_version: Some(read.clone()),
+            ..Default::default()
+        };
+        let err = db.edit_issue(issue.id, &stale).unwrap_err().to_string();
+        assert!(err.contains("changed since text version"), "{err}");
+        // Nothing written, not even the other changes.
+        let now = db.get_issue(issue.id).unwrap();
+        assert_eq!(now.description, "the user's spec");
+        assert_eq!(now.status, Status::Todo);
+
+        // With the current token, it goes through.
+        let edited = db
+            .edit_issue(
+                issue.id,
+                &IssueEdit {
+                    if_text_version: Some(now.text_version.clone()),
+                    ..stale
+                },
+            )
+            .unwrap();
+        assert_eq!(edited.description, "agent's spec");
+        assert_eq!(edited.status, Status::Done);
     }
 
     #[test]

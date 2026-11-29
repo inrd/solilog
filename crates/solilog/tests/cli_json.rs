@@ -353,7 +353,35 @@ fn json_output_matches_snapshots() {
         .as_i64()
         .expect("checklist item id")
         .to_string();
-    cli.check("checklist-check", &["checklist", "check", &first_item]);
+    let checked = cli.check("checklist-check", &["checklist", "check", &first_item]);
+    let read = checked["text_version"]
+        .as_str()
+        .expect("text_version")
+        .to_owned();
+    let edited = cli.check(
+        "checklist-edit-if-text-version",
+        &[
+            "checklist",
+            "edit",
+            &first_item,
+            "Add a regression test",
+            "--if-text-version",
+            &read,
+        ],
+    );
+    let read = edited["text_version"].as_str().expect("text_version");
+    cli.check(
+        "issue-edit-if-text-version",
+        &[
+            "issue",
+            "edit",
+            &dep,
+            "-d",
+            "It clicks at the end of the tail.",
+            "--if-text-version",
+            read,
+        ],
+    );
 
     // Links.
     cli.check(
@@ -520,6 +548,34 @@ fn errors() {
     assert_eq!(output.status.code(), Some(1));
     assert!(output.stdout.is_empty());
     assert!(String::from_utf8_lossy(&output.stderr).starts_with("error: "));
+
+    // A conditional edit after the text changed fails and writes nothing.
+    let created = cli.json(&["issue", "create", "Spec", "-d", "v1"]);
+    let id = id(&created);
+    let read = created["text_version"].as_str().expect("text_version");
+    cli.json(&["issue", "edit", &id, "-d", "v2"]);
+    let output = cli.run(&[
+        "issue",
+        "edit",
+        &id,
+        "-d",
+        "v3",
+        "--if-text-version",
+        read,
+        "--json",
+    ]);
+    assert_eq!(output.status.code(), Some(1));
+    assert!(output.stdout.is_empty());
+    let error: Value = serde_json::from_slice(&output.stderr).expect("JSON error on stderr");
+    assert!(
+        error["error"]
+            .as_str()
+            .is_some_and(|m| m.contains("changed since text version"))
+    );
+    assert_eq!(
+        cli.json(&["issue", "show", &id])["description"],
+        Value::from("v2")
+    );
 
     // Usage errors come from clap.
     let output = cli.run(&["issue", "show", "--json"]);

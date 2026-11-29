@@ -27,7 +27,8 @@
         "unreviewed_actors": [
           "claude:contract-test"
         ],
-        "awaiting_triage": false
+        "awaiting_triage": false,
+        "text_version": "23dd057578eb2ab8"
       },
       "note": {
         "id": 3,

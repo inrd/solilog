@@ -6,6 +6,15 @@ the scheme in AGENTS.md ("Versions and releases").
 
 ## [Unreleased]
 
+### Added
+
+- Conditional edits, so an agent doesn't overwrite text you changed after it
+  read the issue: issues have a `text_version` in `--json`, which changes
+  whenever their title, description or checklist text does, and
+  `solilog issue edit --if-text-version <token>` and `solilog checklist edit
+  --if-text-version <token>` fail without writing anything when it no longer
+  matches. The agent skill asks agents to use it when rewriting text.
+
 ## [0.2.6] - 2026-11-29
 
 ### Added

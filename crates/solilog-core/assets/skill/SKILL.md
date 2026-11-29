@@ -138,6 +138,11 @@ them yourself (`decision review` is for the user).
   sublabels. Look at `solilog label ls` and `solilog project ls` before
   inventing new ones.
 - Deleting an issue is permanent; prefer `issue archive`.
+- When rewriting a title, description or checklist item, pass
+  `--if-text-version <token>` with the `text_version` from your last read
+  of the issue (any `--json` output prints it), since the user may be
+  editing it in the app. If it fails, the text changed: read the issue
+  again, merge your change into the current text, and retry.
 - Overwriting a title, description or checklist item keeps the old text:
   if you replaced or deleted something by mistake, find it with
   `solilog issue history SOL-12` and put it back with

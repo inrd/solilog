@@ -3,7 +3,7 @@
   "output": {
     "id": "SOL-1",
     "title": "Fix the reverb tail",
-    "description": "It clicks.",
+    "description": "It clicks at the end of the tail.",
     "status": "in_progress",
     "created_at": "<time>",
     "archived": false,
@@ -17,7 +17,7 @@
     "checklist": [
       {
         "id": 1,
-        "text": "Reproduce",
+        "text": "Add a regression test",
         "done": true,
         "author": "claude:contract-test"
       },
@@ -70,6 +70,7 @@
     "unreviewed_actors": [
       "claude:contract-test"
     ],
-    "awaiting_triage": true
+    "awaiting_triage": true,
+    "text_version": "e652ab95cec6299a"
   }
 }

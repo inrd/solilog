@@ -2,6 +2,28 @@
   "command": "solilog issue history SOL-1 --json",
   "output": [
     {
+      "id": 3,
+      "issue_id": "SOL-1",
+      "field": "description",
+      "checklist_item_id": null,
+      "item_deleted": false,
+      "text": "It clicks.",
+      "reason": "edit",
+      "author": "claude:contract-test",
+      "created_at": "<time>"
+    },
+    {
+      "id": 2,
+      "issue_id": "SOL-1",
+      "field": "checklist_item",
+      "checklist_item_id": 1,
+      "item_deleted": false,
+      "text": "Reproduce",
+      "reason": "edit",
+      "author": "claude:contract-test",
+      "created_at": "<time>"
+    },
+    {
       "id": 1,
       "issue_id": "SOL-1",
       "field": "title",
