@@ -729,7 +729,7 @@ impl Workspace {
                     .map(|d| issue_section(d, &t)),
             )
             .child(issue_section(self.render_checklist(detail, cx), &t))
-            .child(issue_section(self.render_notes(detail, cx), &t));
+            .child(issue_section(self.render_notes(detail, window, cx), &t));
 
         let aside = two_columns.then(|| {
             div()

@@ -322,7 +322,9 @@
   {
     "context": "NoteDraft > TextInput",
     "bindings": {
-      "secondary-enter": "note::AddDraft"
+      "enter": "note::AddDraft",
+      "secondary-enter": "note::AddDraft",
+      "shift-enter": "text_input::Enter"
     }
   }
 ]

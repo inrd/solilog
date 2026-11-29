@@ -2,9 +2,11 @@
 //! first, each with its author and age, then a field to write a new one.
 //!
 //! Key context: `NoteDraft` around the new-note field. Notes are never
-//! edited. The draft is added with `note::AddDraft` (cmd/ctrl-Enter), and
-//! when the issue closes, so nothing typed is lost; not when the field just
-//! loses focus, since a note can't be changed once added.
+//! edited. The draft is added with `note::AddDraft` (Enter, as in a chat;
+//! Shift-Enter starts a new line) or its button, and when the issue closes,
+//! so nothing typed is lost; not when the field just loses focus, since a
+//! note can't be changed once added. The field keeps focus after adding, for
+//! the next note.
 
 use gpui::{
     Action, ClickEvent, Context, Entity, FocusHandle, Focusable, FontWeight, IntoElement,
@@ -12,14 +14,14 @@ use gpui::{
 };
 use solilog_core::{Note, NoteId, NoteKind, Verdict, format_age};
 
-use super::super::Workspace;
+use super::super::{Workspace, keystrokes_text, simplest_binding};
 use super::super::section::{section_count, section_header};
 use super::IssueDetail;
-use super::review::receipt_details;
+use super::review::{button, receipt_details};
 use crate::ui::actions::note::{Add, AddDraft, Delete};
 use crate::ui::confirm::Confirmation;
 use crate::ui::picker::PickerItem;
-use crate::ui::text_input::TextInput;
+use crate::ui::text_input::{self, TextInput};
 use crate::ui::theme;
 
 pub const DRAFT_CONTEXT: &str = "NoteDraft";
@@ -68,6 +70,23 @@ fn preview(text: &str) -> String {
     }
     let cut: String = line.chars().take(PREVIEW_CHARS - 1).collect();
     format!("{}…", cut.trim_end())
+}
+
+/// "⏎ adds, ⇧⏎ for a new line", from the keymap's bindings in the field
+/// (as the footer's hints), so rebound keys show as they are.
+fn draft_hint(detail: &IssueDetail, window: &Window, cx: &gpui::App) -> Option<String> {
+    let focus = detail.notes.draft_focus(cx);
+    let keys = |action: &dyn Action| {
+        simplest_binding(action, Some(&focus), window).map(|b| keystrokes_text(&b))
+    };
+    let parts: Vec<String> = [
+        keys(&AddDraft).map(|k| format!("{k} adds")),
+        keys(&text_input::Enter).map(|k| format!("{k} for a new line")),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    (!parts.is_empty()).then(|| parts.join(", "))
 }
 
 impl Workspace {
@@ -121,6 +140,12 @@ impl Workspace {
     }
 
     fn on_add_draft_note(&mut self, _: &AddDraft, _: &mut Window, cx: &mut Context<Self>) {
+        // Enter during an IME composition belongs to it.
+        if let Some(detail) = &self.detail
+            && detail.notes.draft.read(cx).is_composing()
+        {
+            return;
+        }
         self.add_drafted_note(cx);
     }
 
@@ -184,6 +209,7 @@ impl Workspace {
     pub(super) fn render_notes(
         &self,
         detail: &IssueDetail,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let t = theme::current(cx);
@@ -298,6 +324,22 @@ impl Workspace {
             .line_height(px(22.))
             .child(detail.notes.draft.clone())
             .children(t.sunken_bevel());
+        let add = div()
+            .flex()
+            .items_center()
+            .justify_end()
+            .gap_2()
+            .text_size(px(12.))
+            .text_color(t.colors.text_muted)
+            .children(draft_hint(detail, window, cx))
+            .child(button(
+                "note-add",
+                "Add note",
+                false,
+                &detail.notes.draft_focus(cx),
+                &t,
+                Box::new(AddDraft),
+            ));
 
         div()
             .mb_6()
@@ -307,5 +349,6 @@ impl Workspace {
             .child(header)
             .children(rows)
             .child(draft)
+            .child(add)
     }
 }

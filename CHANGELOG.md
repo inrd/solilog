@@ -31,6 +31,9 @@ the scheme in AGENTS.md ("Versions and releases").
 
 ### Changed
 
+- Notes are written like chat messages: `Enter` (or the new "Add note"
+  button) adds the note and keeps the field ready for the next one, and
+  `Shift-Enter` starts a new line. `cmd-enter` still works.
 - Questions before deleting something, restoring a backup, withdrawing a
   decision or marking issues reviewed are dialogs with Cancel and confirm
   buttons, instead of a one-row list with a text field. Enter confirms and

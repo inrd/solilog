@@ -138,7 +138,7 @@ Title, description and checklist are edited in place and saved as you type. `Esc
 
 Below the description, the decisions that apply to the issue: its own, and those of its projects and labels (with where each comes from). Hover one to replace or withdraw it; one an agent recorded or withdrew is marked until you confirm it. **Decision: Record** (or "+ Record") adds one on the issue, one of its projects or one of its labels. A label's or project's decisions also show in its header above the issue list.
 
-Below the checklist, notes are the issue's worklog: what you or an agent tried, decided or left for next time, each with its author and time. Notes are never edited; a note being written is added when you leave the issue.
+Below the checklist, notes are the issue's worklog: what you or an agent tried, decided or left for next time, each with its author and time. Notes are never edited. Write one in the field below them: `Enter` (or "Add note") adds it and leaves the field ready for the next, `shift-enter` starts a new line; a note still being written is added when you leave the issue.
 
 An issue an agent handed off for review shows its latest receipt above the description: a summary, the checks run (✓ pass, ✗ fail), and the commits and files changed, with buttons to approve it or send it back (`cmd-enter` / `cmd-backspace`). Each handoff and your answer stay in the notes.
 
@@ -148,7 +148,7 @@ An issue an agent handed off for review shows its latest receipt above the descr
 | `a` | Add a checklist item (`Enter` goes to the next one) |
 | `cmd-enter` | Check the item being edited |
 | `alt-up` / `alt-down` | Move the item (or drag its handle) |
-| `n` | Write a note (`cmd-enter` adds it) |
+| `n` | Write a note (`Enter` adds it, `shift-enter` for a new line) |
 | `shift-a` | Attach a file |
 | `cmd-z` / `cmd-shift-z` | Undo / redo while editing text (also `ctrl-y` on Linux) |
 

@@ -305,6 +305,11 @@ impl TextInput {
         &self.content
     }
 
+    /// Whether an IME composition is in progress (Enter then belongs to it).
+    pub fn is_composing(&self) -> bool {
+        self.marked_range.is_some()
+    }
+
     /// Replaces the text and selects all of it, so typing replaces it.
     pub fn set_text(&mut self, text: impl Into<SharedString>, cx: &mut Context<Self>) {
         self.content = self.sanitize(text.into());
