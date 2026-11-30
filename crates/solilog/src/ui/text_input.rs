@@ -1071,6 +1071,9 @@ impl TextLayout {
         self.map.to_content(self.display_index(position))
     }
 
+    // Rows are worked out here rather than with `WrappedLine`'s own
+    // methods: those put the offset where a line wraps at the end of the row
+    // above, so moving down from the start of a row went nowhere.
     fn display_position(&self, offset: usize) -> Point<Pixels> {
         let ix = self
             .starts
@@ -1080,10 +1083,12 @@ impl TextLayout {
             return point(px(0.), px(0.));
         };
         let local = (offset - self.starts[ix]).min(line.len());
-        let pos = line
-            .position_for_index(local, self.line_height)
-            .unwrap_or_default();
-        point(pos.x, pos.y + self.tops[ix])
+        let starts = row_starts(line);
+        // The offset where a line wraps starts the next row.
+        let row = starts.partition_point(|s| *s <= local).saturating_sub(1);
+        let layout = &line.unwrapped_layout;
+        let x = layout.x_for_index(local) - layout.x_for_index(starts[row]);
+        point(x, self.tops[ix] + self.line_height * row as f32)
     }
 
     fn display_index(&self, position: Point<Pixels>) -> usize {
@@ -1094,13 +1099,26 @@ impl TextLayout {
         let Some(line) = self.lines.get(ix) else {
             return 0;
         };
-        let height = line.size(self.line_height).height;
-        // Stay within the line's rows: below them, it reports offset 0.
-        let y = (position.y - self.tops[ix]).clamp(px(0.), height - self.line_height / 2.);
-        let local = match line.closest_index_for_position(point(position.x, y), self.line_height) {
-            Ok(ix) | Err(ix) => ix,
+        let starts = row_starts(line);
+        let row = ((position.y - self.tops[ix]) / self.line_height).max(0.) as usize;
+        let row = row.min(starts.len() - 1);
+        let start = starts[row];
+        let last_row = row + 1 == starts.len();
+        let end = if last_row { line.len() } else { starts[row + 1] };
+        let layout = &line.unwrapped_layout;
+        let x = position.x + layout.x_for_index(start);
+        let local = layout.closest_index_for_x(x).clamp(start, end);
+        // Past the end of a wrapped row: before its last character (usually
+        // the space it wrapped at), as `end` is the start of the next row.
+        let local = if local == end && !last_row {
+            line.text[start..end]
+                .char_indices()
+                .next_back()
+                .map_or(start, |(i, _)| start + i)
+        } else {
+            local
         };
-        self.starts[ix] + local.min(line.len())
+        self.starts[ix] + local
     }
 
     /// The area covered by a range of the text shown, one rectangle per
@@ -1124,6 +1142,18 @@ impl TextLayout {
         rects.push(row(end.y, px(0.), end.x));
         rects
     }
+}
+
+/// Where each visual row of `line` starts, as offsets in it (the first is 0).
+fn row_starts(line: &WrappedLine) -> Vec<usize> {
+    let runs = &line.unwrapped_layout.runs;
+    std::iter::once(0)
+        .chain(
+            line.wrap_boundaries()
+                .iter()
+                .map(|b| runs[b.run_ix].glyphs[b.glyph_ix].index),
+        )
+        .collect()
 }
 
 /// Low-level element that shapes and paints the text, selection and cursor.
@@ -1640,6 +1670,68 @@ impl Focusable for TextInput {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use gpui::{FontId, GlyphId, LineLayout, ShapedGlyph, ShapedRun, WrapBoundary, WrappedLineLayout};
+    use std::sync::Arc;
+
+    /// `text` laid out in 10px-wide characters, wrapped before each offset
+    /// of `wraps`, with 20px rows.
+    fn wrapped(text: &str, wraps: &[usize]) -> TextLayout {
+        // `GlyphId` can't be made outside gpui; it is a `repr(C)` u32.
+        let id = unsafe { std::mem::transmute::<u32, GlyphId>(0) };
+        let glyphs: Vec<ShapedGlyph> = text
+            .char_indices()
+            .enumerate()
+            .map(|(n, (index, _))| ShapedGlyph {
+                id,
+                position: point(px(10. * n as f32), px(0.)),
+                index,
+                is_emoji: false,
+            })
+            .collect();
+        let wrap_boundaries = wraps
+            .iter()
+            .map(|w| WrapBoundary {
+                run_ix: 0,
+                glyph_ix: glyphs.iter().position(|g| g.index == *w).unwrap(),
+            })
+            .collect();
+        let unwrapped_layout = Arc::new(LineLayout {
+            width: px(10. * glyphs.len() as f32),
+            runs: vec![ShapedRun {
+                font_id: FontId(0),
+                glyphs,
+            }],
+            len: text.len(),
+            ..Default::default()
+        });
+        let mut line = WrappedLine::default();
+        *line = Arc::new(WrappedLineLayout {
+            unwrapped_layout,
+            wrap_boundaries,
+            wrap_width: Some(px(100.)),
+        });
+        line.text = text.to_owned().into();
+        TextLayout::new(vec![line], px(20.))
+    }
+
+    #[test]
+    fn wrapped_rows() {
+        // Rows: "aaaa " | "bbbb " | "cc".
+        let layout = wrapped("aaaa bbbb cc", &[5, 10]);
+        let row = |n: f32| px(20. * n + 10.);
+        // Where a line wraps starts the next row.
+        assert_eq!(layout.position_for_index(5), point(px(0.), px(20.)));
+        assert_eq!(layout.position_for_index(12), point(px(20.), px(40.)));
+        // Down from the start of each row, then from mid-row.
+        assert_eq!(layout.index_for_position(point(px(0.), row(1.))), 5);
+        assert_eq!(layout.index_for_position(point(px(0.), row(2.))), 10);
+        assert_eq!(layout.index_for_position(point(px(20.), row(1.))), 7);
+        // Past a row's end: before the space it wrapped at; the last row's end.
+        assert_eq!(layout.index_for_position(point(px(500.), row(0.))), 4);
+        assert_eq!(layout.index_for_position(point(px(500.), row(2.))), 12);
+        // Below the text: in its last row.
+        assert_eq!(layout.index_for_position(point(px(0.), row(5.))), 10);
+    }
 
     #[test]
     fn word_movement() {

@@ -21,6 +21,10 @@ the scheme in AGENTS.md ("Versions and releases").
 
 ### Fixed
 
+- In text that wraps over several rows (a long paragraph in a description),
+  the up and down arrows no longer get stuck at the start of a row, and the
+  cursor at the start of a row is shown there rather than at the end of the
+  row above.
 - A project or label whose header is taller than the window (a long list of
   decisions) no longer pushes its issues out of reach: the header scrolls on
   its own, using at most half of the height, and the list keeps the rest.
