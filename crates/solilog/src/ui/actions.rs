@@ -829,6 +829,16 @@ pub mod decision {
         #[schemars(with = "Option<i64>")]
         pub id: Option<DecisionId>,
     }
+
+    gpui::actions!(
+        decision,
+        [
+            /// Fold long lists of decisions to their first few, or show
+            /// them all. Applies everywhere decisions are shown, and is
+            /// remembered.
+            ToggleFolded,
+        ]
+    );
 }
 
 /// Files attached to the open issue. They are copied into the attachments

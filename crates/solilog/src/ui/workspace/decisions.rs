@@ -2,19 +2,26 @@
 //! attachments), or to the label or project the issue list shows (in its
 //! header), with what an agent withdrew still awaiting review. Recording,
 //! replacing, withdrawing and confirming go through `decision::*` actions.
+//! A long list is folded to its first few (`decision::ToggleFolded`, or the
+//! chevron below it).
 
 use gpui::{
     Action, AnyElement, ClickEvent, Context, FontWeight, IntoElement, SharedString, Window, div,
-    prelude::*, px,
+    prelude::*, px, svg,
 };
 use solilog_core::{Decision, DecisionId, DecisionOwner, DecisionState, format_age};
 
 use super::section::{section_action, section_count, section_header};
 use super::{CreateAction, Workspace};
-use crate::ui::actions::decision::{MarkReviewed, Record, Replace, Withdraw};
+use crate::ui::actions::decision::{MarkReviewed, Record, Replace, ToggleFolded, Withdraw};
 use crate::ui::confirm::Confirmation;
 use crate::ui::picker::PickerItem;
-use crate::ui::theme;
+use crate::ui::{assets, theme};
+
+/// Decisions shown while a longer list is folded.
+const FOLDED_COUNT: usize = 3;
+/// Height of the fade over the last decision shown while folded.
+const FADE: f32 = 36.;
 
 /// How much of a decision pickers show.
 const PREVIEW_CHARS: usize = 60;
@@ -304,6 +311,19 @@ impl Workspace {
         }
     }
 
+    pub(super) fn on_toggle_decisions_folded(
+        &mut self,
+        _: &ToggleFolded,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let folded = !self.decisions_folded;
+        if let Some(folded) = self.report(self.db.set_decisions_folded(folded), cx) {
+            self.decisions_folded = folded;
+            cx.notify();
+        }
+    }
+
     // ---- rendering ------------------------------------------------------------
 
     /// A "+ Decision" chip for a header's chip row, recording one on
@@ -384,8 +404,15 @@ impl Workspace {
             )
             .into_any_element()],
         );
+        let foldable = decisions.len() > FOLDED_COUNT;
+        let folded = foldable && self.decisions_folded;
+        let shown = if folded {
+            &decisions[..FOLDED_COUNT]
+        } else {
+            decisions
+        };
 
-        let rows = decisions.iter().map(|d| {
+        let rows = shown.iter().map(|d| {
             let id = d.id;
             let author = if d.author.is_user() {
                 "You".to_owned()
@@ -479,13 +506,71 @@ impl Workspace {
                 )
         });
 
+        // Folded, the last one shown fades into what is behind it.
+        let fade = folded.then(|| {
+            let bg = if matches!(here, DecisionOwner::Issue { .. }) || !t.surface_toolbars() {
+                t.colors.background
+            } else {
+                t.colors.surface
+            };
+            div()
+                .absolute()
+                .bottom_0()
+                .left_0()
+                .right_0()
+                .h(px(FADE))
+                .bg(gpui::linear_gradient(
+                    180.,
+                    gpui::linear_color_stop(bg.opacity(0.), 0.),
+                    gpui::linear_color_stop(bg, 1.),
+                ))
+        });
+        let toggle = foldable.then(|| {
+            div()
+                .id("decisions-fold")
+                .group("decisions-fold")
+                .flex()
+                .justify_center()
+                .py_1()
+                .rounded(t.radius_sm())
+                .cursor_pointer()
+                .hover(|s| s.bg(t.colors.hover))
+                .child(
+                    svg()
+                        .path(assets::icon_for(
+                            if folded {
+                                assets::CHEVRON_WIDE_DOWN
+                            } else {
+                                assets::CHEVRON_WIDE_UP
+                            },
+                            t.is_pixel_icons(),
+                        ))
+                        .w(px(32.))
+                        .h(px(8.))
+                        .text_color(t.colors.text_muted)
+                        .group_hover("decisions-fold", |s| s.text_color(t.colors.text)),
+                )
+                .on_click(|_: &ClickEvent, window, cx| {
+                    window.dispatch_action(ToggleFolded.boxed_clone(), cx);
+                })
+        });
+
         Some(
             div()
                 .flex()
                 .flex_col()
                 .gap_2()
                 .child(header)
-                .children(rows)
+                .child(
+                    div()
+                        .relative()
+                        .flex()
+                        .flex_col()
+                        .gap_2()
+                        .children(rows)
+                        .children(fade),
+                )
+                .children(toggle)
                 .into_any_element(),
         )
     }

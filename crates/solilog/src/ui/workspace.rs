@@ -33,7 +33,7 @@ use std::time::Duration;
 use gpui::{
     Action, AnyView, App, ClickEvent, ClipboardItem, Context, Entity, FocusHandle, Focusable,
     KeyBinding, MouseButton, MouseDownEvent, Pixels, Point, SharedString, Subscription, Task,
-    Window, anchored, deferred, div, prelude::*, px, svg,
+    Window, anchored, deferred, div, prelude::*, px, relative, svg,
 };
 use solilog_core::{
     Actor, Db, Issue, IssueChange, IssueEdit, IssueFilter, IssueId, Label, NewProject, Placement,
@@ -253,6 +253,9 @@ pub struct Workspace {
     /// Width of the open issue's side pane, as the user dragged it (saved
     /// in the database; see `detail/aside.rs`).
     aside_width: f32,
+    /// Long lists of decisions show only their first few (saved in the
+    /// database; see `decisions.rs`).
+    decisions_folded: bool,
     views: Vec<View>,
     /// Including done and archived ones.
     projects: Vec<Project>,
@@ -338,9 +341,11 @@ impl Workspace {
             .ok()
             .flatten()
             .unwrap_or(detail::aside::DEFAULT_WIDTH);
+        let decisions_folded = db.decisions_folded().unwrap_or(true);
         let mut this = Self {
             db,
             aside_width,
+            decisions_folded,
             list: ListState::default(),
             all_issues: Vec::new(),
             archive: ArchiveState::default(),
@@ -2184,6 +2189,7 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::on_replace_decision))
             .on_action(cx.listener(Self::on_withdraw_decision))
             .on_action(cx.listener(Self::on_mark_decision_reviewed))
+            .on_action(cx.listener(Self::on_toggle_decisions_folded))
             .on_action(cx.listener(Self::on_add_label))
             .on_action(cx.listener(Self::on_remove_label))
             .on_action(cx.listener(Self::on_add_to_project))
@@ -2493,13 +2499,34 @@ impl Workspace {
                 .border_color(t.colors.divider)
                 .child(self.input.clone())
         };
+        // A tall header (a long description, many decisions) scrolls on its
+        // own, up to half the column, so the list keeps the rest.
+        let header = (project_header.is_some() || label_header.is_some()).then(|| {
+            div()
+                .id("list-header")
+                .flex_shrink_0()
+                .max_h(relative(0.5))
+                .overflow_y_scroll()
+                .flex()
+                .flex_col()
+                .child(
+                    div()
+                        .flex_shrink_0()
+                        .flex()
+                        .flex_col()
+                        .children(project_header)
+                        .children(label_header),
+                )
+        });
         div()
             .flex_1()
             .min_w_0()
+            // Without it, a header taller than the window pushes the list
+            // out of sight: the column grows to fit, nothing scrolls.
+            .min_h_0()
             .flex()
             .flex_col()
-            .children(project_header)
-            .children(label_header)
+            .children(header)
             .child(new_issue_bar)
             .child(self.render_filter_header(cx))
             .child(

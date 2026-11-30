@@ -14,6 +14,16 @@ the scheme in AGENTS.md ("Versions and releases").
   `solilog issue edit --if-text-version <token>` and `solilog checklist edit
   --if-text-version <token>` fail without writing anything when it no longer
   matches. The agent skill asks agents to use it when rewriting text.
+- Long lists of decisions are folded to their first three, the last fading
+  out. The chevron below them (or "Decision: Toggle Folded" in the palette)
+  shows them all or folds them back, wherever decisions are shown; the
+  choice is remembered.
+
+### Fixed
+
+- A project or label whose header is taller than the window (a long list of
+  decisions) no longer pushes its issues out of reach: the header scrolls on
+  its own, using at most half of the height, and the list keeps the rest.
 
 ## [0.2.6] - 2026-11-29
 

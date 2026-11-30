@@ -500,6 +500,18 @@ impl Db {
         self.aside_width()
     }
 
+    /// Whether the GUI folds long lists of decisions to their first few
+    /// (the default). Display only.
+    pub fn decisions_folded(&self) -> Result<bool> {
+        Ok(self.setting("decisions_folded")?.as_deref() != Some("0"))
+    }
+
+    /// Saves whether long lists of decisions are folded.
+    pub fn set_decisions_folded(&self, folded: bool) -> Result<bool> {
+        self.set_setting("decisions_folded", (!folded).then_some("0"))?;
+        self.decisions_folded()
+    }
+
     /// The database file, or `None` for an in-memory database.
     pub fn path(&self) -> Option<PathBuf> {
         self.conn
@@ -1696,5 +1708,15 @@ mod tests {
         assert_eq!(db.set_aside_width(Some(-5.)).unwrap(), None);
         assert_eq!(db.set_aside_width(Some(300.)).unwrap(), Some(300.));
         assert_eq!(db.set_aside_width(None).unwrap(), None);
+    }
+
+    #[test]
+    fn decisions_folded_round_trips() {
+        let db = Db::open_in_memory().unwrap();
+        assert!(db.decisions_folded().unwrap(), "folded by default");
+        assert!(!db.set_decisions_folded(false).unwrap());
+        assert!(!db.decisions_folded().unwrap());
+        assert!(db.set_decisions_folded(true).unwrap());
+        assert!(db.decisions_folded().unwrap());
     }
 }

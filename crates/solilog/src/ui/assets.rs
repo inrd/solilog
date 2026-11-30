@@ -20,6 +20,9 @@ pub const CLOCK: &str = "icons/clock.svg";
 pub const PLUS: &str = "icons/plus.svg";
 pub const CHEVRON_RIGHT: &str = "icons/chevron-right.svg";
 pub const CHEVRON_DOWN: &str = "icons/chevron-down.svg";
+/// Wide and flat (32×8), to fold or unfold a section from below it.
+pub const CHEVRON_WIDE_DOWN: &str = "icons/chevron-wide-down.svg";
+pub const CHEVRON_WIDE_UP: &str = "icons/chevron-wide-up.svg";
 pub const WINDOW_MINIMIZE: &str = "icons/window-minimize.svg";
 pub const WINDOW_MAXIMIZE: &str = "icons/window-maximize.svg";
 pub const WINDOW_RESTORE: &str = "icons/window-restore.svg";
@@ -30,6 +33,8 @@ const PIXEL_CLOCK: &str = "icons/pixel/clock.svg";
 const PIXEL_PLUS: &str = "icons/pixel/plus.svg";
 const PIXEL_CHEVRON_RIGHT: &str = "icons/pixel/chevron-right.svg";
 const PIXEL_CHEVRON_DOWN: &str = "icons/pixel/chevron-down.svg";
+const PIXEL_CHEVRON_WIDE_DOWN: &str = "icons/pixel/chevron-wide-down.svg";
+const PIXEL_CHEVRON_WIDE_UP: &str = "icons/pixel/chevron-wide-up.svg";
 const PIXEL_WINDOW_MINIMIZE: &str = "icons/pixel/window-minimize.svg";
 const PIXEL_WINDOW_MAXIMIZE: &str = "icons/pixel/window-maximize.svg";
 const PIXEL_WINDOW_RESTORE: &str = "icons/pixel/window-restore.svg";
@@ -46,6 +51,8 @@ pub fn icon_for(default_path: &'static str, pixel: bool) -> &'static str {
         PLUS => PIXEL_PLUS,
         CHEVRON_RIGHT => PIXEL_CHEVRON_RIGHT,
         CHEVRON_DOWN => PIXEL_CHEVRON_DOWN,
+        CHEVRON_WIDE_DOWN => PIXEL_CHEVRON_WIDE_DOWN,
+        CHEVRON_WIDE_UP => PIXEL_CHEVRON_WIDE_UP,
         WINDOW_MINIMIZE => PIXEL_WINDOW_MINIMIZE,
         WINDOW_MAXIMIZE => PIXEL_WINDOW_MAXIMIZE,
         WINDOW_RESTORE => PIXEL_WINDOW_RESTORE,
@@ -62,6 +69,14 @@ const ASSETS: &[(&str, &[u8])] = &[
     (
         CHEVRON_DOWN,
         include_bytes!("../../assets/icons/chevron-down.svg"),
+    ),
+    (
+        CHEVRON_WIDE_DOWN,
+        include_bytes!("../../assets/icons/chevron-wide-down.svg"),
+    ),
+    (
+        CHEVRON_WIDE_UP,
+        include_bytes!("../../assets/icons/chevron-wide-up.svg"),
     ),
     (
         PAPERCLIP,
@@ -92,6 +107,14 @@ const ASSETS: &[(&str, &[u8])] = &[
     (
         PIXEL_CHEVRON_DOWN,
         include_bytes!("../../assets/icons/pixel/chevron-down.svg"),
+    ),
+    (
+        PIXEL_CHEVRON_WIDE_DOWN,
+        include_bytes!("../../assets/icons/pixel/chevron-wide-down.svg"),
+    ),
+    (
+        PIXEL_CHEVRON_WIDE_UP,
+        include_bytes!("../../assets/icons/pixel/chevron-wide-up.svg"),
     ),
     (
         PIXEL_PAPERCLIP,
