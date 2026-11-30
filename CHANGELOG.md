@@ -6,6 +6,8 @@ the scheme in AGENTS.md ("Versions and releases").
 
 ## [Unreleased]
 
+## [0.2.7] - 2026-11-30
+
 ### Added
 
 - Conditional edits, so an agent doesn't overwrite text you changed after it
