@@ -5,6 +5,7 @@
 //   Sidebar              the sidebar has focus
 //   IssueList            the issue list has focus
 //   Archive              the archive has focus (it replaces the issue list)
+//   Settings             the settings page has focus (it replaces the issue list)
 //   ProjectHeader        above the issue list while it shows a project; its
 //                        description field is a TextInput in it
 //   IssueDetail          an open issue (it replaces the issue list); its
@@ -31,6 +32,7 @@
       "secondary-k": "command_palette::Toggle",
       "secondary-shift-p": "command_palette::Toggle",
       "secondary-f": "workspace::Search",
+      "secondary-,": "workspace::OpenSettings",
       "secondary-n": "issue::New",
       "secondary-b": "workspace::ToggleSidebar",
       "secondary-s": "view::Save",
@@ -129,6 +131,20 @@
       "m": "archive::ShowContextMenu",
       "shift-f10": "archive::ShowContextMenu",
       "escape": "archive::Close",
+      "h": "workspace::FocusSidebar",
+      "left": "workspace::FocusSidebar"
+    }
+  },
+  {
+    "context": "Settings",
+    "bindings": {
+      "j": "settings_panel::SelectNext",
+      "k": "settings_panel::SelectPrevious",
+      "down": "settings_panel::SelectNext",
+      "up": "settings_panel::SelectPrevious",
+      "enter": "settings_panel::Activate",
+      "space": "settings_panel::Activate",
+      "escape": "settings_panel::Close",
       "h": "workspace::FocusSidebar",
       "left": "workspace::FocusSidebar"
     }

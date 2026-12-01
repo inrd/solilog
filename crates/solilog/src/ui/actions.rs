@@ -15,6 +15,7 @@ pub const PALETTE_HIDDEN_NAMESPACES: &[&str] = &[
     "dialog",
     "issue_list",
     "picker",
+    "settings_panel",
     "sidebar",
     "text_input",
     "zed",
@@ -66,6 +67,10 @@ pub mod workspace {
             /// Show the archive: archived projects and issues, which can be
             /// deleted or brought back from there.
             OpenArchive,
+            /// Show the settings: theme, backups, keymap, the command line
+            /// tool and where the data is. Each one runs a command of its own,
+            /// which can also be bound or run from the palette.
+            OpenSettings,
             /// Search every issue, closed and archived ones too: titles,
             /// descriptions, checklist items and notes. Choosing a result
             /// opens it.
@@ -140,6 +145,24 @@ pub mod archive {
             /// Right-clicking an item does this.
             ShowContextMenu,
             /// Leave the archive, back to the issues shown before.
+            Close,
+        ]
+    );
+}
+
+/// The settings page's list.
+pub mod settings_panel {
+    use gpui::actions;
+
+    actions!(
+        settings_panel,
+        [
+            SelectNext,
+            SelectPrevious,
+            /// Change the highlighted setting (or run what it offers).
+            /// Clicking a setting does this.
+            Activate,
+            /// Leave the settings, back to the issues shown before.
             Close,
         ]
     );

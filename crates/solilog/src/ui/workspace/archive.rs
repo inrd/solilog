@@ -13,7 +13,7 @@ use gpui::{
 };
 use solilog_core::{Issue, IssueChange, IssueId, Project, ProjectStatus};
 
-use super::{MIN_TITLE_WIDTH, MenuEntry, MenuTarget, Modal, OpenModal, Workspace};
+use super::{MIN_TITLE_WIDTH, MenuEntry, MenuTarget, Modal, OpenModal, Page, Workspace};
 use crate::ui::actions::{archive, issue, project, workspace};
 use crate::ui::confirm::Confirmation;
 use crate::ui::status_icon::{project_status_icon, status_icon};
@@ -168,17 +168,10 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         self.close_detail(cx);
-        self.showing_archive = true;
+        self.page = Page::Archive;
         self.footer.error = None;
         self.reload(cx);
         window.focus(&self.list_focus);
-    }
-
-    /// Back to the issue list, showing what it showed before.
-    pub(super) fn close_archive(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.showing_archive = false;
-        window.focus(&self.list_focus);
-        cx.notify();
     }
 
     fn on_close_archive(
@@ -187,7 +180,7 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.close_archive(window, cx);
+        self.close_page(window, cx);
     }
 
     fn on_archive_next(&mut self, _: &archive::SelectNext, _: &mut Window, cx: &mut Context<Self>) {

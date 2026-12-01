@@ -9,7 +9,7 @@ use gpui::{
 };
 use solilog_core::{IssueId, Receipt, Status, format_age, latest_receipt};
 
-use super::super::{CreateAction, Workspace};
+use super::super::{CreateAction, Page, Workspace};
 use super::IssueDetail;
 use crate::ui::actions::issue::{Approve, Decline, SendBack};
 use crate::ui::theme;
@@ -116,7 +116,7 @@ impl Workspace {
     /// Pass it to `advance_after_review` once the answer is saved.
     pub(in crate::ui::workspace) fn review_position(&self, ids: &[IssueId]) -> Option<usize> {
         let open = self.detail.as_ref()?.issue.id;
-        if ids != [open] || self.showing_archive || !self.is_review_queue() {
+        if ids != [open] || self.page != Page::Issues || !self.is_review_queue() {
             return None;
         }
         self.list.issues.iter().position(|i| i.id == open)

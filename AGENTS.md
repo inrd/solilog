@@ -339,7 +339,7 @@ migration in one transaction (a failure applies none and leaves
 - Defaults: `crates/solilog/assets/keymap.json` (compiled in). User overrides:
   `~/.config/solilog/keymap.json` (`$SOLILOG_CONFIG_DIR` / `$XDG_CONFIG_HOME`
   are respected). The file is reloaded automatically when it changes.
-- Contexts: `Workspace` > `Sidebar` | `IssueList` | `Archive` | `IssueDetail` | `NewIssue > TextInput`;
+- Contexts: `Workspace` > `Sidebar` | `IssueList` | `Archive` | `Settings` | `IssueDetail` | `NewIssue > TextInput`;
   `IssueDetail > Checklist > ChecklistItem > TextInput` for checklist items,
   `IssueDetail > NoteDraft > TextInput` for the new-note field
   (attachment commands are registered on `IssueDetail`);
@@ -373,6 +373,10 @@ migration in one transaction (a failure applies none and leaves
 - The archive (`workspace::OpenArchive`, palette only) replaces the issue list
   and lists archived projects and issues, with a context menu to delete them
   or bring them back.
+- The settings page (`workspace::OpenSettings`, `secondary-,`; `workspace/settings.rs`)
+  replaces the issue list too. Each row shows a setting and runs that
+  setting's own command (`workspace::SetTheme`, `backup::ChooseDirectory`…),
+  so the page holds no logic: a new setting is a command first, then a row.
 
 ## Commands
 

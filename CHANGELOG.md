@@ -6,6 +6,14 @@ the scheme in AGENTS.md ("Versions and releases").
 
 ## [Unreleased]
 
+### Added
+
+- A settings page (`cmd-,`, or "Workspace: Open Settings" in the palette)
+  showing the theme, the backup folder and the last backup, the keymap and
+  themes files, the agent skill and the database in one place. Each
+  setting is changed by its own command, so it can still be bound or run
+  from the palette.
+
 ## [0.2.7] - 2026-11-30
 
 ### Added

@@ -164,9 +164,7 @@ impl Workspace {
         }
         // The header is above the list, which these replace.
         self.close_detail(cx);
-        if self.showing_archive {
-            self.close_archive(window, cx);
-        }
+        self.close_page(window, cx);
         let input = self.project_description.input.clone();
         window.focus(&input.focus_handle(cx));
         input.update(cx, |input, cx| input.move_to_end(cx));

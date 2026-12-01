@@ -16,7 +16,7 @@ use gpui::{
 use solilog_core::{IssueFilter, LABEL_SEPARATOR, Placement, ProjectStatus};
 
 use super::scope::Source;
-use super::{MenuTarget, Modal, OpenModal, Workspace};
+use super::{MenuTarget, Modal, OpenModal, Page, Workspace};
 use crate::ui::actions::{label, project, sidebar, view, workspace};
 use crate::ui::assets;
 use crate::ui::status_icon::project_status_icon;
@@ -660,7 +660,7 @@ impl Workspace {
         let t = theme::current(cx);
         let focused = self.sidebar.focus.is_focused(window);
         // Nothing in the sidebar is being shown while the archive is.
-        let active = (!self.showing_archive).then(|| self.active_sidebar_item());
+        let active = (self.page == Page::Issues).then(|| self.active_sidebar_item());
         let menu_item = match &self.modal {
             Some(OpenModal {
                 modal:

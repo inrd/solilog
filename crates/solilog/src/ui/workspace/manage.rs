@@ -17,7 +17,7 @@ use solilog_core::{
 
 use super::scope::Source;
 use super::sidebar::SidebarItem;
-use super::{CreateAction, MenuEntry, MenuTarget, Modal, Workspace};
+use super::{CreateAction, MenuEntry, MenuTarget, Modal, Page, Workspace};
 use crate::ui::actions::{label, project, sidebar, view};
 use crate::ui::confirm::Confirmation;
 use crate::ui::picker::{Picker, PickerItem};
@@ -375,7 +375,7 @@ impl Workspace {
     fn follow_delete(&mut self, kind: Kind, name: &str, cx: &mut Context<Self>) {
         let shown =
             source_name(kind, &mut self.scope.source).is_some_and(|n| kind.deletes(n, name));
-        if shown && self.showing_archive {
+        if shown && self.page == Page::Archive {
             // Deleted from the archive: stay there.
             self.scope = Default::default();
         } else if shown {

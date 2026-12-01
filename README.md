@@ -108,6 +108,7 @@ Everything is a command: press `cmd-k` to open the command palette and search fo
 | `j` / `k` (or arrows) | Move down / up |
 | `h` / `l` | Focus the sidebar / the issue list |
 | `cmd-b` | Show or hide the sidebar |
+| `cmd-,` | Settings |
 | `m` (or right-click) | Context menu of the highlighted row |
 
 ### Issues

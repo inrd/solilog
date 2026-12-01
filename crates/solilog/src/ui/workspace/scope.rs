@@ -4,7 +4,7 @@
 use gpui::{Action, AppContext as _, Context, Window};
 use solilog_core::{IssueFilter, NewIssue, ProjectStatus, View};
 
-use super::{CreateAction, Modal, Workspace};
+use super::{CreateAction, Modal, Page, Workspace};
 use crate::ui::actions::view;
 use crate::ui::picker::{Picker, PickerItem};
 
@@ -131,7 +131,7 @@ impl Workspace {
         // Before the project header shows another project's description.
         self.save_project_description(cx);
         self.scope = Scope::new(source);
-        self.showing_archive = false;
+        self.page = Page::Issues;
         self.list.selected = None;
         self.list.selection.clear();
         self.reload(cx);

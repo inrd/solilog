@@ -22,6 +22,7 @@ mod project_header;
 mod scope;
 mod search;
 mod section;
+mod settings;
 mod sidebar;
 mod skill_update;
 
@@ -58,6 +59,7 @@ use super::{SHOW_IN_FILE_MANAGER, assets, theme};
 use archive::{ArchiveItem, ArchiveState};
 use chip_row::chip_row;
 use detail::IssueDetail;
+use settings::SettingsState;
 use list::ListState;
 use project_header::ProjectDescription;
 use scope::Scope;
@@ -232,6 +234,18 @@ impl FooterMessages {
     }
 }
 
+/// What the main pane shows when no issue is open.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Page {
+    /// The issue list (with the new-issue input and the scope's header).
+    #[default]
+    Issues,
+    /// See `archive.rs`.
+    Archive,
+    /// See `settings.rs`.
+    Settings,
+}
+
 struct OpenModal {
     modal: Modal,
     /// Focus to restore when the modal closes.
@@ -269,9 +283,10 @@ pub struct Workspace {
     sidebar: SidebarState,
     /// What had focus when the footer was last rendered.
     footer_focus: Option<FocusHandle>,
-    /// The archive is shown in place of the issue list; `scope` is kept for
-    /// when it closes.
-    showing_archive: bool,
+    /// What takes the place of the issue list (the archive, the settings);
+    /// `scope` is kept for when it closes.
+    page: Page,
+    settings: SettingsState,
     /// The open issue, shown in place of the list (or the archive).
     detail: Option<IssueDetail>,
     /// The description field of the project header.
@@ -359,7 +374,8 @@ impl Workspace {
             list_focus: cx.focus_handle(),
             sidebar: SidebarState::new(cx.focus_handle()),
             footer_focus: None,
-            showing_archive: false,
+            page: Page::Issues,
+            settings: SettingsState::default(),
             detail: None,
             project_description: ProjectDescription::new(window, cx),
             scope_decisions: Vec::new(),
@@ -428,6 +444,9 @@ impl Workspace {
             self.labels = labels;
         }
         self.archive.fix_cursor(&self.projects, prev_archive_ix);
+        if self.page == Page::Settings {
+            self.refresh_settings();
+        }
         self.refresh_detail(cx);
         self.refresh_project_description(cx);
         self.refresh_scope_decisions();
@@ -801,8 +820,10 @@ impl Workspace {
     fn selected_issue(&mut self, cx: &mut Context<Self>) -> Option<Issue> {
         let issue = if let Some(detail) = &self.detail {
             Some(detail.issue().clone())
-        } else if self.showing_archive {
+        } else if self.page == Page::Archive {
             self.archive_selected_issue()
+        } else if self.page == Page::Settings {
+            None
         } else {
             self.list.highlighted().cloned()
         };
@@ -818,7 +839,7 @@ impl Workspace {
     /// the highlighted archived issue). Empty, with an error shown, when
     /// there is none.
     fn target_issues(&mut self, cx: &mut Context<Self>) -> Vec<Issue> {
-        if self.detail.is_none() && !self.showing_archive && !self.list.selection.is_empty() {
+        if self.detail.is_none() && self.page == Page::Issues && !self.list.selection.is_empty() {
             return self
                 .list
                 .issues
@@ -1151,12 +1172,20 @@ impl Workspace {
         self.show_issue_menu(None, window, cx);
     }
 
+    /// Back to the issue list from the archive or the settings, showing
+    /// what it showed before.
+    fn close_page(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.page != Page::Issues {
+            self.page = Page::Issues;
+            window.focus(&self.list_focus);
+            cx.notify();
+        }
+    }
+
     fn on_new_issue(&mut self, _: &issue::New, window: &mut Window, cx: &mut Context<Self>) {
         self.close_modal(window, cx);
         self.close_detail(cx);
-        if self.showing_archive {
-            self.close_archive(window, cx);
-        }
+        self.close_page(window, cx);
         window.focus(&self.input.focus_handle(cx));
     }
 
@@ -2257,6 +2286,7 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::on_toggle_sidebar))
             .on_action(cx.listener(Self::on_focus_sidebar))
             .on_action(cx.listener(Self::on_open_archive))
+            .on_action(cx.listener(Self::on_open_settings))
             .when(cfg!(target_os = "macos"), |d| {
                 d.on_action(cx.listener(Self::on_install_command_line_tool))
             })
@@ -2279,8 +2309,10 @@ impl Render for Workspace {
                 let t = theme::current(cx);
                 let content = if let Some(detail) = &self.detail {
                     self.render_detail(detail, window, cx).into_any_element()
-                } else if self.showing_archive {
+                } else if self.page == Page::Archive {
                     self.render_archive(list_focused, cx).into_any_element()
+                } else if self.page == Page::Settings {
+                    self.render_settings(list_focused, cx).into_any_element()
                 } else {
                     self.render_main(list_focused, window, cx)
                         .into_any_element()
@@ -2319,7 +2351,8 @@ impl Workspace {
                 let issue = detail.issue();
                 format!("{} · {}", issue.id, issue.title)
             }
-            None if self.showing_archive => "Archive".to_owned(),
+            None if self.page == Page::Archive => "Archive".to_owned(),
+            None if self.page == Page::Settings => "Settings".to_owned(),
             None => self.scope.source.title().to_owned(),
         };
         format!("{shown} — {}", super::APP_NAME)
@@ -2334,7 +2367,7 @@ impl Workspace {
             (None, Some(notice)) => (Some(notice.clone()), t.colors.text_muted),
             (None, None) => {
                 let n = self.list.selection.len();
-                let text = (n > 0 && self.detail.is_none() && !self.showing_archive)
+                let text = (n > 0 && self.detail.is_none() && self.page == Page::Issues)
                     .then(|| format!("{n} selected"));
                 (text, t.colors.text_muted)
             }
@@ -2393,7 +2426,7 @@ impl Workspace {
     fn footer_hints(&self) -> Vec<(Box<dyn Action>, &'static str)> {
         use actions::{
             archive, attachment, checklist, dialog, image_preview, issue_detail, note, picker,
-            sidebar,
+            settings_panel, sidebar,
         };
         let mut hints: Vec<(Box<dyn Action>, &'static str)> = vec![
             (Box::new(picker::Confirm), "Choose"),
@@ -2411,6 +2444,8 @@ impl Workspace {
             (Box::new(sidebar::Open), "Open"),
             (Box::new(issue_detail::Close), "Back"),
             (Box::new(archive::Close), "Back"),
+            (Box::new(settings_panel::Activate), "Change"),
+            (Box::new(settings_panel::Close), "Back"),
             (Box::new(note::AddDraft), "Add note"),
             (Box::new(issue_detail::StopEditing), "Done"),
             (Box::new(checklist::ToggleItem::default()), "Check"),
