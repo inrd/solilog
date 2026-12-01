@@ -20,7 +20,8 @@ use gpui::{
 use solilog_core::{BackupDir, Setting, SkillEnv, SkillState, format_age, skill_status};
 
 use super::{Page, Workspace};
-use crate::ui::actions::{backup, decision, settings, settings_panel, workspace};
+use crate::ui::actions::{backup, decision, issue, settings, settings_panel, workspace};
+use crate::ui::confirm::Confirmation;
 use crate::ui::{SHOW_IN_FILE_MANAGER, keymap, theme};
 
 pub const CONTEXT: &str = "Settings";
@@ -237,24 +238,19 @@ impl Workspace {
             );
         }
         rows.extend([
-            Row::new(
-                "Backups",
-                "Last backup",
-                "",
-                Control::Button("Back up now"),
-            )
-            .detail(state.last_backup.map_or_else(
-                || "No backup yet".to_owned(),
-                |at| {
-                    let age = format_age(at);
-                    let mut chars = age.chars();
-                    chars
-                        .next()
-                        .map(|c| c.to_uppercase().chain(chars).collect())
-                        .unwrap_or(age)
-                },
-            ))
-            .action(backup::Create),
+            Row::new("Backups", "Last backup", "", Control::Button("Back up now"))
+                .detail(state.last_backup.map_or_else(
+                    || "No backup yet".to_owned(),
+                    |at| {
+                        let age = format_age(at);
+                        let mut chars = age.chars();
+                        chars
+                            .next()
+                            .map(|c| c.to_uppercase().chain(chars).collect())
+                            .unwrap_or(age)
+                    },
+                ))
+                .action(backup::Create),
             Row::new(
                 "Backups",
                 "Restore a backup",
@@ -328,7 +324,6 @@ impl Workspace {
         self.set_settings_cursor(ix, cx);
     }
 
-
     // ---- actions ------------------------------------------------------------
 
     pub(super) fn on_open_settings(
@@ -389,7 +384,7 @@ impl Workspace {
     }
 
     /// Turns a setting on or off, and says what that changes.
-    fn toggle_setting(&mut self, setting: Setting, cx: &mut Context<Self>) {
+    fn toggle_setting(&mut self, setting: Setting, window: &mut Window, cx: &mut Context<Self>) {
         // From the database: another process may have changed it.
         let Some(current) = self.report(self.db.settings(), cx) else {
             return;
@@ -414,42 +409,58 @@ impl Workspace {
             format!("{what} off: what already waits for you still does.")
         });
         cx.notify();
+        // Changes from before still wait, and keep the Unreviewed view
+        // shown: offer to clear them too.
+        let waiting = self.all_issues.iter().filter(|i| i.unreviewed).count();
+        if setting == Setting::ReviewChanges && !on && waiting > 0 {
+            let title = match waiting {
+                1 => "Also mark the issue waiting for review as reviewed?".to_owned(),
+                n => format!("Also mark the {n} issues waiting for review as reviewed?"),
+            };
+            let confirmation = Confirmation::new(title, "Mark Reviewed").detail(Some(
+                "Their agents' changes are from before review was turned off. \
+                 Marked reviewed, they leave the Unreviewed view; issues an agent \
+                 filed among them are accepted.",
+            ));
+            let confirm = issue::MarkAllReviewed { confirmed: true };
+            self.confirm(confirmation, Box::new(confirm), window, cx);
+        }
     }
 
     pub(super) fn on_toggle_change_review(
         &mut self,
         _: &settings::ToggleChangeReview,
-        _: &mut Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.toggle_setting(Setting::ReviewChanges, cx);
+        self.toggle_setting(Setting::ReviewChanges, window, cx);
     }
 
     pub(super) fn on_toggle_triage(
         &mut self,
         _: &settings::ToggleTriage,
-        _: &mut Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.toggle_setting(Setting::ReviewTriage, cx);
+        self.toggle_setting(Setting::ReviewTriage, window, cx);
     }
 
     pub(super) fn on_toggle_handoff_review(
         &mut self,
         _: &settings::ToggleHandoffReview,
-        _: &mut Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.toggle_setting(Setting::ReviewHandoff, cx);
+        self.toggle_setting(Setting::ReviewHandoff, window, cx);
     }
 
     pub(super) fn on_toggle_decision_review(
         &mut self,
         _: &settings::ToggleDecisionReview,
-        _: &mut Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.toggle_setting(Setting::ReviewDecisions, cx);
+        self.toggle_setting(Setting::ReviewDecisions, window, cx);
     }
 
     // ---- rendering ------------------------------------------------------------
@@ -475,8 +486,7 @@ impl Workspace {
             .py_2()
             .rounded(t.radius_sm())
             .when(highlighted, |s| {
-                s.bg(t.colors.hover)
-                    .children(t.dotted_focus(t.colors.text))
+                s.bg(t.colors.hover).children(t.dotted_focus(t.colors.text))
             })
             .when(row.action.is_some(), |s| s.cursor_pointer())
             .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
@@ -556,20 +566,20 @@ impl Workspace {
             };
             let radius = if t.is_bevel() { px(0.) } else { t.radius_md() };
             let slice = div()
-                    .flex_none()
-                    .flex()
-                    .flex_col()
-                    .px_1()
-                    .bg(t.colors.surface)
-                    .border_l_1()
-                    .border_r_1()
-                    .border_color(edge)
-                    .when(first, |s| s.border_t_1().rounded_t(radius).pt_1())
-                    .when(last, |s| s.border_b_1().rounded_b(radius).pb_1())
-                    .when(!first, |s| {
-                        s.child(div().mx_3().h(px(1.)).bg(t.colors.divider))
-                    })
-                    .child(self.render_settings_row(ix, row, list_focused, cx));
+                .flex_none()
+                .flex()
+                .flex_col()
+                .px_1()
+                .bg(t.colors.surface)
+                .border_l_1()
+                .border_r_1()
+                .border_color(edge)
+                .when(first, |s| s.border_t_1().rounded_t(radius).pt_1())
+                .when(last, |s| s.border_b_1().rounded_b(radius).pb_1())
+                .when(!first, |s| {
+                    s.child(div().mx_3().h(px(1.)).bg(t.colors.divider))
+                })
+                .child(self.render_settings_row(ix, row, list_focused, cx));
             children.push(slice.into_any_element());
         }
 
@@ -715,4 +725,3 @@ fn switch(on: bool, t: &theme::Theme) -> AnyElement {
         .child(div().size(px(12.)).rounded_full().bg(knob))
         .into_any_element()
 }
-

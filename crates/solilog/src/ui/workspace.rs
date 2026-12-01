@@ -1131,10 +1131,19 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if !matches!(self.scope.source, scope::Source::Unreviewed) {
-            return;
-        }
-        let Some(listed) = self.report(self.db.list_issues(&self.scope.filter), cx) else {
+        // The Unreviewed view may be narrowed by filters: what it lists.
+        let filter = if self.page == Page::Issues
+            && self.detail.is_none()
+            && matches!(self.scope.source, scope::Source::Unreviewed)
+        {
+            self.scope.filter.clone()
+        } else {
+            IssueFilter {
+                unreviewed: true,
+                ..Default::default()
+            }
+        };
+        let Some(listed) = self.report(self.db.list_issues(&filter), cx) else {
             return;
         };
         let ids: Vec<IssueId> = listed
@@ -2258,6 +2267,7 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::on_toggle_waiting))
             .on_action(cx.listener(Self::on_toggle_unreviewed))
             .on_action(cx.listener(Self::on_mark_reviewed))
+            .on_action(cx.listener(Self::on_mark_all_reviewed))
             .on_action(cx.listener(Self::on_approve))
             .on_action(cx.listener(Self::on_send_back))
             .on_action(cx.listener(Self::on_decline))
@@ -2600,10 +2610,6 @@ impl Workspace {
                     .on_action(cx.listener(Self::on_move_issue_down))
                     .on_action(cx.listener(Self::on_toggle_status_collapsed))
                     .on_action(cx.listener(Self::on_expand_all_statuses))
-                    .when(
-                        matches!(self.scope.source, scope::Source::Unreviewed),
-                        |d| d.on_action(cx.listener(Self::on_mark_all_reviewed)),
-                    )
                     .flex_1()
                     .flex()
                     .flex_col()

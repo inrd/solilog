@@ -127,7 +127,7 @@ Commands act on the selected issues, or on the highlighted one when none is sele
 | `p` / `shift-p` | Add to / remove from a project |
 | `b` / `shift-b` | Add / remove a dependency (an issue to finish first) |
 | `y` | Copy the issue id (`SOL-12`) |
-| `r` / `shift-r` | Mark agent or CLI changes as reviewed / mark all reviewed (in the Unreviewed view) |
+| `r` / `shift-r` | Mark agent or CLI changes as reviewed / mark all reviewed (in the Unreviewed view, the ones it lists) |
 | `cmd-enter` / `cmd-backspace` | Approve an issue in review (it becomes done) / send it back to Todo with a note |
 | `cmd-shift-backspace` | Decline an issue an agent filed (it is cancelled); `r` accepts it |
 | `shift-h` | Earlier text of the issue's title, description and checklist, to restore it |

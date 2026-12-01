@@ -19,8 +19,15 @@ the scheme in AGENTS.md ("Versions and releases").
   finished work (`review.handoff`: an agent's `request-review` then closes
   the issue as done, keeping its receipt) and decisions agents record
   (`review.decisions`). Off, that kind of work counts as seen at once;
-  what already waits for you stays until you handle it. All are on by
-  default, and agents can't change them.
+  what already waits for you stays until you handle it, and turning off
+  the review of agents' changes offers to mark it all reviewed, so the
+  Unreviewed view goes away. All are on by default, and agents can't
+  change them.
+
+### Changed
+
+- "Issue: Mark All Reviewed" (`shift-r`) works outside the Unreviewed view
+  too, on every unreviewed issue; in the view, still on the ones it lists.
 
 ## [0.2.7] - 2026-11-30
 

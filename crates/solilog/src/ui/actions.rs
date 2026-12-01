@@ -525,9 +525,9 @@ pub mod issue {
         pub message: Option<String>,
     }
 
-    /// Mark every unreviewed issue in the Unreviewed view as reviewed. Any
-    /// later non-user write marks them unreviewed again. Asks for confirmation
-    /// unless `confirmed` is true.
+    /// Mark every unreviewed issue as reviewed (in the Unreviewed view, the
+    /// ones it lists). Any later non-user write marks them unreviewed again.
+    /// Asks for confirmation unless `confirmed` is true.
     #[derive(Clone, Default, PartialEq, Debug, Deserialize, JsonSchema, Action)]
     #[action(namespace = issue)]
     #[serde(deny_unknown_fields)]
