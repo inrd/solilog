@@ -2410,6 +2410,13 @@ impl Workspace {
                 ),
                 (Box::new(command_palette::Toggle), "Commands"),
             ])
+            // Not on the settings page itself.
+            .chain((self.page != Page::Settings).then(|| {
+                (
+                    Box::new(actions::workspace::OpenSettings) as Box<dyn Action>,
+                    "Settings",
+                )
+            }))
             .filter_map(|(action, label)| {
                 let binding = simplest_binding(action.as_ref(), focus.as_ref(), window)?;
                 Some(footer_hint(action, label, &binding, &t))
