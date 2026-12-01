@@ -15,10 +15,10 @@ use gpui::{
     Action, AnyElement, ClickEvent, Context, FontWeight, IntoElement, ScrollHandle, Window, div,
     prelude::*, px,
 };
-use solilog_core::{BackupDir, SkillEnv, SkillState, format_age, skill_status};
+use solilog_core::{BackupDir, Setting, SkillEnv, SkillState, format_age, skill_status};
 
 use super::{Page, Workspace};
-use crate::ui::actions::{backup, decision, settings_panel, workspace};
+use crate::ui::actions::{backup, decision, settings, settings_panel, workspace};
 use crate::ui::{keymap, theme};
 
 pub const CONTEXT: &str = "Settings";
@@ -154,6 +154,38 @@ impl Workspace {
             )
             .action(workspace::OpenKeymap),
         ];
+
+        let review = self.review;
+        rows.extend([
+            Row::new(
+                "Review",
+                "Agents' changes",
+                "An agent's write marks the issue unreviewed until you mark it reviewed.",
+            )
+            .value(on_off(review.changes))
+            .action(settings::ToggleChangeReview),
+            Row::new(
+                "Review",
+                "Triage of issues agents file",
+                "They wait for you to accept or decline them before agents start them.",
+            )
+            .value(on_off(review.triage))
+            .action(settings::ToggleTriage),
+            Row::new(
+                "Review",
+                "Finished work",
+                "Agents put an issue in review for you to approve; off, it is done at once.",
+            )
+            .value(on_off(review.handoff))
+            .action(settings::ToggleHandoffReview),
+            Row::new(
+                "Review",
+                "Decisions agents record",
+                "They wait for you to confirm them; off, they count as confirmed.",
+            )
+            .value(on_off(review.decisions))
+            .action(settings::ToggleDecisionReview),
+        ]);
 
         let backup_dir = state.backup_dir.as_ref();
         rows.push(
@@ -311,6 +343,70 @@ impl Workspace {
         }
     }
 
+    /// Turns a setting on or off, and says what that changes.
+    fn toggle_setting(&mut self, setting: Setting, cx: &mut Context<Self>) {
+        // From the database: another process may have changed it.
+        let Some(current) = self.report(self.db.settings(), cx) else {
+            return;
+        };
+        let on = !setting.get(&current);
+        if self
+            .report(self.db.change_setting(setting, on), cx)
+            .is_none()
+        {
+            return;
+        }
+        self.reload(cx);
+        let what = match setting {
+            Setting::ReviewChanges => "Review of agents' changes",
+            Setting::ReviewTriage => "Triage of issues agents file",
+            Setting::ReviewHandoff => "Review of finished work",
+            Setting::ReviewDecisions => "Review of agents' decisions",
+        };
+        self.footer.notice = Some(if on {
+            format!("{what} on.")
+        } else {
+            format!("{what} off: what already waits for you still does.")
+        });
+        cx.notify();
+    }
+
+    pub(super) fn on_toggle_change_review(
+        &mut self,
+        _: &settings::ToggleChangeReview,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.toggle_setting(Setting::ReviewChanges, cx);
+    }
+
+    pub(super) fn on_toggle_triage(
+        &mut self,
+        _: &settings::ToggleTriage,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.toggle_setting(Setting::ReviewTriage, cx);
+    }
+
+    pub(super) fn on_toggle_handoff_review(
+        &mut self,
+        _: &settings::ToggleHandoffReview,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.toggle_setting(Setting::ReviewHandoff, cx);
+    }
+
+    pub(super) fn on_toggle_decision_review(
+        &mut self,
+        _: &settings::ToggleDecisionReview,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.toggle_setting(Setting::ReviewDecisions, cx);
+    }
+
     // ---- rendering ------------------------------------------------------------
 
     fn render_settings_row(
@@ -421,7 +517,9 @@ impl Workspace {
                             .truncate()
                             .text_size(px(12.))
                             .text_color(t.colors.text_muted)
-                            .child("Each one is also a command: bind it or run it from the palette."),
+                            .child(
+                                "Each one is also a command: bind it or run it from the palette.",
+                            ),
                     ),
             )
             .child(

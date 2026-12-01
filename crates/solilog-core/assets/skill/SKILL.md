@@ -58,6 +58,9 @@ This file covers the workflows. For commands and flags, run
    with a note saying what to change: read the latest notes before picking
    it up again, and hand it off again when fixed. Approve or set `done`
    yourself only when the user tells you to, and ask before `cancelled`.
+   If the user turned off the review of finished work (`solilog settings`),
+   `request-review` sets the issue `done` itself; the receipt is still kept.
+   Never change settings yourself: they are the user's.
 
 ## The codebase you are in
 
@@ -87,7 +90,7 @@ or only mentioning it: search first (below), then `solilog issue create
 --here` with what you saw and where. Don't ask first, and don't start on
 it: an issue an agent files is `awaiting_triage` until the user accepts it
 (marks it reviewed) or declines it (`cancelled`, with a review note saying
-`declined`). Mention what you filed in your session. Only work on one
+`declined`), unless the user turned triage off (it is then ready at once). Mention what you filed in your session. Only work on one
 awaiting triage when the user asks you to, and never accept or decline one
 yourself (`issue review`, `issue decline` are for the user).
 

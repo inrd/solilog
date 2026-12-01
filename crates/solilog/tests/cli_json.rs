@@ -511,6 +511,9 @@ fn json_output_matches_snapshots() {
     cli.check("project-show", &["project", "show", "Reverb v1"]);
     cli.check("where", &["where"]);
     cli.check("statuses", &["statuses"]);
+    cli.check("settings", &["settings"]);
+    let refused = cli.run(&["settings", "set", "review.handoff", "off", "--actor", ACTOR]);
+    assert!(!refused.status.success(), "an agent changed a setting");
 
     // Backups (a file name with the time and database id, a zip's size).
     cli.check_varying(

@@ -113,7 +113,8 @@ impl Db {
     /// Hands an open issue to the user for review: adds a receipt note
     /// (`summary` is its text) and sets the status to `in_review`. Handing
     /// off again (after being sent back, or to add to the receipt) adds a
-    /// new receipt; earlier ones stay.
+    /// new receipt; earlier ones stay. Without handoff review
+    /// (`ReviewSettings::handoff`), the issue is done at once instead.
     pub fn request_review(&self, id: IssueId, summary: &str, receipt: &Receipt) -> Result<Handoff> {
         let summary = normalize_note_text(summary)
             .map_err(|_| anyhow::anyhow!("a receipt needs a summary"))?;
@@ -127,7 +128,12 @@ impl Db {
             issue.status
         );
         let note = self.insert_note(id, &summary, &NoteKind::Receipt(receipt))?;
-        self.apply_change(id, &IssueChange::SetStatus(Status::InReview))?;
+        let status = if self.review_settings()?.handoff {
+            Status::InReview
+        } else {
+            Status::Done
+        };
+        self.apply_change(id, &IssueChange::SetStatus(status))?;
         tx.commit()?;
         Ok(Handoff {
             issue: self.get_issue(id)?,

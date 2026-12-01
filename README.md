@@ -25,6 +25,7 @@ From any project, mentioning an issue ("work on SOL-16") or your backlog ("what 
 - **Authorship and review tracking:** agents identify themselves with `--actor` or `SOLILOG_ACTOR` (e.g. `claude:fix-auth`). Changes made outside the app are attributed, marked subtly in the UI, recorded in an activity log, and collected in the sidebar's **Unreviewed** view until you clear them (`r` / `shift-r`).
 - **Review handoff with receipts:** when finished, the agent doesn't close the issue — it hands it to you (`In Review`, at the top of the list) with a receipt of the checks it ran (pass or fail) and the commits and files it changed. You approve it in the app (`cmd-enter`, marking it done) or send it back to Todo with a note (`cmd-backspace`).
 - **Triage of what agents file:** agents file the bugs and follow-ups they find without stopping to ask. Each new one waits for you, left out of ready work, until you accept it (`r`) or decline it (`cmd-shift-backspace`: it is cancelled but kept, so it isn't filed again).
+- **Review as much as you want:** each kind of review above can be turned off on the settings page (`cmd-,`) or with `solilog settings set review.handoff off` (also `review.changes`, `review.triage`, `review.decisions`); that work then counts as seen at once.
 
 ![Issue detail with review receipt and unreviewed changes](docs/screenshot-detail.png)
 

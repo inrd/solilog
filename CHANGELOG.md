@@ -13,6 +13,14 @@ the scheme in AGENTS.md ("Versions and releases").
   themes files, the agent skill and the database in one place. Each
   setting is changed by its own command, so it can still be bound or run
   from the palette.
+- Review can be turned off, one kind at a time, on the settings page or
+  with `solilog settings set <setting> off`: agents' changes
+  (`review.changes`), the triage of issues agents file (`review.triage`),
+  finished work (`review.handoff`: an agent's `request-review` then closes
+  the issue as done, keeping its receipt) and decisions agents record
+  (`review.decisions`). Off, that kind of work counts as seen at once;
+  what already waits for you stays until you handle it. All are on by
+  default, and agents can't change them.
 
 ## [0.2.7] - 2026-11-30
 

@@ -226,6 +226,12 @@ writing SQL or validation in `crates/solilog`, move it to core.
   Open issues only unless asked (`include_closed`: closed and archived).
   Changes since a time: `Db::activities` (`ActivityQuery`, across issues)
   and `IssueFilter::updated_since` (not for saved views).
+- **Settings**: the user's settings that change what the core does
+  (`settings.rs`, `Db::settings`, `Db::change_setting`), in the `settings`
+  table. The review switches (`ReviewSettings`: changes, triage, handoff,
+  decisions; all on by default) say which agent work waits for the user;
+  off, the core marks that work seen when it is written (only new work:
+  what already waits stays). Agents that name themselves can't change them.
 
 ## Naming
 

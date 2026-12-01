@@ -625,11 +625,34 @@ impl Db {
                  VALUES (?1, ?2, ?3, ?4)",
                 params![issue, self.actor, kind.key(), detail],
             )?;
+            if self.actor.is_agent() && !self.review_settings()?.changes {
+                self.mark_seen(issue)?;
+            }
         }
 
         self.conn.execute(
             "UPDATE issues SET updated_by = ?2, updated_at = unixepoch() WHERE id = ?1",
             params![issue, self.actor],
+        )?;
+        Ok(())
+    }
+
+    /// Without change review (`ReviewSettings::changes`): an agent's write
+    /// just recorded counts as reviewed, unless earlier ones still wait
+    /// for the user (they then wait together). Call inside a transaction.
+    fn mark_seen(&self, issue: IssueId) -> Result<()> {
+        self.conn.execute(
+            "UPDATE issues
+             SET reviewed_activity_id = (SELECT max(id) FROM activities WHERE issue_id = ?1)
+             WHERE id = ?1
+               AND NOT EXISTS (
+                   SELECT 1 FROM activities a
+                   WHERE a.issue_id = ?1
+                     AND a.actor != ?2
+                     AND a.id > issues.reviewed_activity_id
+                     AND a.id < (SELECT max(id) FROM activities WHERE issue_id = ?1)
+               )",
+            params![issue, Actor::USER],
         )?;
         Ok(())
     }

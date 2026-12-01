@@ -196,16 +196,19 @@ impl Workspace {
             collapsed: None,
         }];
         let unreviewed_count = self.all_issues.iter().filter(|i| i.unreviewed).count();
-        rows.push(Row::Item {
-            item: SidebarItem::Unreviewed,
-            label: "Unreviewed".into(),
-            depth: 0,
-            count: unreviewed_count,
-            trailing: None,
-            status: None,
-            color: (unreviewed_count > 0).then_some(RowDot::Accent),
-            collapsed: None,
-        });
+        // Without change review, only while changes from before still wait.
+        if self.review.changes || unreviewed_count > 0 {
+            rows.push(Row::Item {
+                item: SidebarItem::Unreviewed,
+                label: "Unreviewed".into(),
+                depth: 0,
+                count: unreviewed_count,
+                trailing: None,
+                status: None,
+                color: (unreviewed_count > 0).then_some(RowDot::Accent),
+                collapsed: None,
+            });
+        }
         if !self.views.is_empty() {
             rows.push(Row::Heading("Views", None));
             rows.extend(self.views.iter().map(|v| Row::Item {

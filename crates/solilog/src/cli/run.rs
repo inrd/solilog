@@ -13,8 +13,8 @@ use solilog_core::{
 
 use super::args::{
     AttachmentCommand, BackupCommand, ChecklistCommand, Command, DecisionCommand, IssueCommand,
-    KeymapCommand, LabelCommand, LinkCommand, NoteCommand, ProjectCommand, SkillCommand,
-    StatusesCommand, ViewCommand,
+    KeymapCommand, LabelCommand, LinkCommand, NoteCommand, OnOff, ProjectCommand, SettingsCommand,
+    SkillCommand, StatusesCommand, ViewCommand,
 };
 use super::text::Output;
 
@@ -61,6 +61,7 @@ pub fn command(
         Command::Project(cmd) => project(out, opened.insert(Db::open_default()?), cmd),
         Command::Label(cmd) => label(out, opened.insert(Db::open_default()?), cmd),
         Command::Statuses(args) => statuses(out, opened.insert(Db::open_default()?), args.command),
+        Command::Settings(args) => settings(out, open_db(opened, actor)?, args.command),
         Command::Keymap(args) => keymap(out, args.command),
         Command::Where { dir, all } => where_(out, open_db(opened, actor)?, dir, all),
         Command::DbPath => out.path(&solilog_core::default_path()?),
@@ -492,6 +493,16 @@ fn statuses(out: &Output, db: &Db, cmd: Option<StatusesCommand>) -> Result<()> {
         Some(StatusesCommand::Expand { status }) => db.set_status_collapsed(status, false)?,
     };
     out.statuses(&collapsed)
+}
+
+fn settings(out: &Output, db: &Db, cmd: Option<SettingsCommand>) -> Result<()> {
+    let settings = match cmd {
+        None => db.settings()?,
+        Some(SettingsCommand::Set { setting, value }) => {
+            db.change_setting(setting, matches!(value, OnOff::On))?
+        }
+    };
+    out.settings(&settings)
 }
 
 fn keymap(out: &Output, cmd: KeymapCommand) -> Result<()> {

@@ -10,8 +10,8 @@ use solilog_core::{
     Activity, Actor, Agent, Attachment, Backup, BackupDir, BackupDirChange, CompactIssue, Decision,
     DecisionState, Handoff, Issue, IssueContext, IssueId, IssueSummary, Label, Link, MappedPath,
     Note, NoteKind, PathMapping, Project, ProjectSummary, Restored, Revision, SKILL_NAME,
-    SKILL_VERSION, SearchField, SearchHit, SkillChange, SkillState, SkillStatus, Status, Verdict,
-    View, format_age, format_size, format_utc,
+    SKILL_VERSION, SearchField, SearchHit, Setting, Settings, SkillChange, SkillState, SkillStatus,
+    Status, Verdict, View, format_age, format_size, format_utc,
 };
 
 pub struct Output {
@@ -358,6 +358,22 @@ impl Output {
                 format_utc(restored.restored.created_at),
                 restored.before_restore.name
             )
+        })
+    }
+
+    pub fn settings(&self, settings: &Settings) -> Result<()> {
+        self.print(settings, || {
+            Setting::ALL
+                .iter()
+                .map(|s| {
+                    format!(
+                        "{}: {}",
+                        s.key(),
+                        if s.get(settings) { "on" } else { "off" }
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join("\n")
         })
     }
 

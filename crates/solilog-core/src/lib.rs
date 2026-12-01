@@ -23,6 +23,7 @@ mod project;
 mod review;
 mod revision;
 mod search;
+mod settings;
 mod skill;
 mod thinning;
 mod view;
@@ -62,6 +63,7 @@ pub use project::{NewProject, Project, ProjectStatus, ProjectUpdate};
 pub use review::{Check, Handoff, Receipt, Verdict, latest_receipt};
 pub use revision::{Revision, RevisionField, RevisionId, RevisionReason, format_age};
 pub use search::{SearchField, SearchHit, SearchMatch, SearchQuery};
+pub use settings::{ReviewSettings, Setting, Settings};
 pub use skill::{
     Agent, SKILL_NAME, SKILL_VERSION, SkillAction, SkillChange, SkillEnv, SkillLocation,
     SkillState, SkillStatus, install_skill, outdated_skills, skill_md, skill_status,

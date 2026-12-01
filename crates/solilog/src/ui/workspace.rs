@@ -38,7 +38,7 @@ use gpui::{
 };
 use solilog_core::{
     Actor, Db, Issue, IssueChange, IssueEdit, IssueFilter, IssueId, Label, NewProject, Placement,
-    Project, RevisionId, Status, View,
+    Project, ReviewSettings, RevisionId, Status, View,
 };
 
 use super::actions::{
@@ -59,10 +59,10 @@ use super::{SHOW_IN_FILE_MANAGER, assets, theme};
 use archive::{ArchiveItem, ArchiveState};
 use chip_row::chip_row;
 use detail::IssueDetail;
-use settings::SettingsState;
 use list::ListState;
 use project_header::ProjectDescription;
 use scope::Scope;
+use settings::SettingsState;
 use sidebar::{SidebarItem, SidebarState};
 
 /// How often to check the database (and keymap file) for outside changes.
@@ -287,6 +287,8 @@ pub struct Workspace {
     /// `scope` is kept for when it closes.
     page: Page,
     settings: SettingsState,
+    /// Which agent work waits for the user (see `solilog_core::ReviewSettings`).
+    review: ReviewSettings,
     /// The open issue, shown in place of the list (or the archive).
     detail: Option<IssueDetail>,
     /// The description field of the project header.
@@ -376,6 +378,7 @@ impl Workspace {
             footer_focus: None,
             page: Page::Issues,
             settings: SettingsState::default(),
+            review: ReviewSettings::default(),
             detail: None,
             project_description: ProjectDescription::new(window, cx),
             scope_decisions: Vec::new(),
@@ -431,11 +434,15 @@ impl Workspace {
                     self.db.list_projects(true)?,
                     self.db.list_labels()?,
                     self.db.collapsed_statuses()?,
+                    self.db.review_settings()?,
                 ))
             });
         let loaded = self.report(sidebar_data, cx);
         let loaded_ok = loaded.is_some();
-        if let Some((all_issues, archived_issues, views, projects, labels, collapsed)) = loaded {
+        if let Some((all_issues, archived_issues, views, projects, labels, collapsed, review)) =
+            loaded
+        {
+            self.review = review;
             self.list.collapsed_statuses = collapsed;
             self.all_issues = all_issues;
             self.archive.issues = archived_issues;
@@ -2287,6 +2294,10 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::on_focus_sidebar))
             .on_action(cx.listener(Self::on_open_archive))
             .on_action(cx.listener(Self::on_open_settings))
+            .on_action(cx.listener(Self::on_toggle_change_review))
+            .on_action(cx.listener(Self::on_toggle_triage))
+            .on_action(cx.listener(Self::on_toggle_handoff_review))
+            .on_action(cx.listener(Self::on_toggle_decision_review))
             .when(cfg!(target_os = "macos"), |d| {
                 d.on_action(cx.listener(Self::on_install_command_line_tool))
             })

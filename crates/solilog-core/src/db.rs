@@ -683,6 +683,13 @@ impl Db {
         self.insert_checklist_items(id, &checklist)?;
         self.insert_dependencies(id, &new.depends_on)?;
         self.record_activity(id, ActivityKind::Created, "")?;
+        if self.actor.is_agent() && !self.review_settings()?.triage {
+            // Accepted at once: it never awaits triage.
+            self.conn.execute(
+                "UPDATE issues SET reviewed_at = unixepoch() WHERE id = ?1",
+                [id],
+            )?;
+        }
         tx.commit()?;
         self.get_issue(id)
     }

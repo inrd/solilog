@@ -1,0 +1,11 @@
+{
+  "command": "solilog settings --json",
+  "output": {
+    "review": {
+      "changes": true,
+      "triage": true,
+      "handoff": true,
+      "decisions": true
+    }
+  }
+}

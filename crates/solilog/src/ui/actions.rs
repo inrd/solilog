@@ -150,6 +150,34 @@ pub mod archive {
     );
 }
 
+/// Settings that change what Solilog does (see `solilog settings --help`).
+/// Each is a row of the settings page too.
+pub mod settings {
+    use gpui::actions;
+
+    actions!(
+        settings,
+        [
+            /// Turn on or off the review of agents' changes: on, any write
+            /// by an agent marks the issue unreviewed until you mark it
+            /// reviewed. Changes made while it is off count as seen.
+            ToggleChangeReview,
+            /// Turn on or off the triage of issues agents file: on, they
+            /// wait for you to accept or decline them before agents start
+            /// them. Issues filed while it is off are accepted.
+            ToggleTriage,
+            /// Turn on or off the review of finished work: on, an agent that
+            /// finishes an issue puts it in review for you to approve or send
+            /// back. Off, it is done at once (its receipt is kept).
+            ToggleHandoffReview,
+            /// Turn on or off the review of decisions: on, a decision an
+            /// agent records or withdraws waits for you to confirm it.
+            /// Off, it counts as confirmed.
+            ToggleDecisionReview,
+        ]
+    );
+}
+
 /// The settings page's list.
 pub mod settings_panel {
     use gpui::actions;

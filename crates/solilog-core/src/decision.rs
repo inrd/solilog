@@ -310,7 +310,7 @@ impl Db {
                  reviewed_at = CASE WHEN ?3 THEN coalesce(reviewed_at, unixepoch())
                                     ELSE NULL END
              WHERE id = ?1",
-            params![id, self.actor, self.actor.is_user()],
+            params![id, self.actor, self.decision_seen()?],
         )?;
         if let DecisionOwner::Issue { id: issue } = decision.owner {
             self.record_activity(
@@ -469,6 +469,12 @@ impl Db {
         Ok(())
     }
 
+    /// Whether what this actor does to a decision counts as reviewed: by
+    /// the user, or without decision review (`ReviewSettings::decisions`).
+    fn decision_seen(&self) -> Result<bool> {
+        Ok(self.actor.is_user() || !self.review_settings()?.decisions)
+    }
+
     fn insert_decision(&self, owner: OwnerRow, text: &str) -> Result<DecisionId> {
         let (issue, label, project) = match owner {
             OwnerRow::Issue(id) => (Some(id), None, None),
@@ -484,7 +490,7 @@ impl Db {
                 project,
                 text,
                 self.actor,
-                self.actor.is_user()
+                self.decision_seen()?
             ],
         )?;
         Ok(DecisionId(self.conn.last_insert_rowid()))

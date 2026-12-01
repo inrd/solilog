@@ -3,10 +3,10 @@
 use std::path::PathBuf;
 
 use anyhow::Result;
-use clap::{Args, Parser, Subcommand};
+use clap::{Args, Parser, Subcommand, ValueEnum};
 use solilog_core::{
     Actor, Agent, AttachmentId, ChecklistItemId, Db, DecisionId, DecisionOwner, IssueFilter,
-    IssueId, LabelColor, LinkId, LinkKind, NoteId, ProjectStatus, RevisionId, Status,
+    IssueId, LabelColor, LinkId, LinkKind, NoteId, ProjectStatus, RevisionId, Setting, Status,
 };
 
 use super::run::current_dir;
@@ -168,6 +168,26 @@ pub enum Command {
     /// JSON rows: `key`, `label`, `closed` (done and cancelled issues are
     /// closed) and `collapsed` (the GUI hides that section's issues).
     Statuses(StatusesArgs),
+    /// Show the settings, or change one.
+    ///
+    /// The review switches say which agent work waits for the user; all
+    /// are on by default:
+    ///
+    /// - `review.changes`: agents' writes mark issues unreviewed.
+    /// - `review.triage`: issues agents file await triage.
+    /// - `review.handoff`: `issue request-review` puts the issue in review;
+    ///   off, the issue is done at once (the receipt is kept).
+    /// - `review.decisions`: decisions agents record or withdraw wait for
+    ///   the user.
+    ///
+    /// Off, that kind of work counts as seen by the user at once. Only new
+    /// work is affected: what already waits stays until the user handles it.
+    /// Settings are the user's: a write with `--actor` naming an agent is
+    /// refused.
+    ///
+    /// JSON: `{"review": {"changes": true, "triage": true, "handoff": true,
+    /// "decisions": true}}`.
+    Settings(SettingsArgs),
     /// Show keymap information.
     Keymap(KeymapArgs),
     /// Print the label or project the current directory belongs to: the one
@@ -1072,6 +1092,29 @@ pub enum StatusesCommand {
     /// Show a collapsed status's issues again in the GUI issue list. Prints
     /// the statuses.
     Expand { status: Status },
+}
+
+#[derive(Args)]
+pub struct SettingsArgs {
+    #[command(subcommand)]
+    pub command: Option<SettingsCommand>,
+}
+
+#[derive(Subcommand)]
+pub enum SettingsCommand {
+    /// Turn a setting on or off, and print the settings.
+    Set {
+        /// `review.changes`, `review.triage`, `review.handoff` or
+        /// `review.decisions`.
+        setting: Setting,
+        value: OnOff,
+    },
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+pub enum OnOff {
+    On,
+    Off,
 }
 
 #[derive(Args)]
