@@ -6,6 +6,8 @@ the scheme in AGENTS.md ("Versions and releases").
 
 ## [Unreleased]
 
+## [0.2.8] - 2026-12-01
+
 ### Added
 
 - A settings page (`cmd-,`, or "Workspace: Open Settings" in the palette)
