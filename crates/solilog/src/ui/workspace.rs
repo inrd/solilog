@@ -394,6 +394,9 @@ impl Workspace {
             .and_then(|raw| raw.parse::<IssueId>().ok())
         {
             this.open_issue(id, window, cx);
+        } else if std::env::var_os("SOLILOG_OPEN_SETTINGS").is_some() {
+            // For screenshots, like `SOLILOG_OPEN_ISSUE`.
+            this.on_open_settings(&actions::workspace::OpenSettings, window, cx);
         } else if this.list.issues.is_empty() {
             window.focus(&this.input.focus_handle(cx));
         } else {
