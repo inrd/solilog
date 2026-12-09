@@ -6,6 +6,8 @@ the scheme in AGENTS.md ("Versions and releases").
 
 ## [Unreleased]
 
+## [0.2.9] - 2026-12-09
+
 ### Added
 
 - Markdown in issue descriptions is colored: headings, emphasis, code,
