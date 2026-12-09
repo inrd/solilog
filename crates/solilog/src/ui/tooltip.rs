@@ -192,10 +192,7 @@ pub fn tooltip(
     text: impl Into<SharedString>,
 ) -> impl Fn(&mut Window, &mut App) -> gpui::AnyView + 'static {
     let text = text.into();
-    move |_, cx| {
-        cx.new(|_| Tooltip { text: text.clone() })
-            .into()
-    }
+    move |_, cx| cx.new(|_| Tooltip { text: text.clone() }).into()
 }
 
 /// Text inside a `.truncate()` container that shows its full contents in a

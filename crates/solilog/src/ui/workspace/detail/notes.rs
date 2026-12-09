@@ -14,8 +14,8 @@ use gpui::{
 };
 use solilog_core::{Note, NoteId, NoteKind, Verdict, format_age};
 
-use super::super::{Workspace, keystrokes_text, simplest_binding};
 use super::super::section::{section_count, section_header};
+use super::super::{Workspace, keystrokes_text, simplest_binding};
 use super::IssueDetail;
 use super::review::{button, receipt_details};
 use crate::ui::actions::note::{Add, AddDraft, Delete};

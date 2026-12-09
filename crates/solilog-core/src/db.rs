@@ -20,8 +20,8 @@ use crate::attachment::attachments_dir_for;
 use crate::checklist::normalize_item_text;
 use crate::filter::IssueFilter;
 use crate::issue::{
-    Issue, IssueChange, IssueEdit, IssueId, NewIssue, Status, normalize_description,
-    check_text_version, normalize_title, text_version,
+    Issue, IssueChange, IssueEdit, IssueId, NewIssue, Status, check_text_version,
+    normalize_description, normalize_title, text_version,
 };
 use crate::label::normalize_label_name;
 use crate::order::{Ordered, Placement};
@@ -496,7 +496,10 @@ impl Db {
     /// Saves the side pane's width (`None` resets it to the default).
     pub fn set_aside_width(&self, width: Option<f32>) -> Result<Option<f32>> {
         let width = width.filter(|w| w.is_finite() && *w > 0.);
-        self.set_setting("aside_width", width.map(|w| w.round().to_string()).as_deref())?;
+        self.set_setting(
+            "aside_width",
+            width.map(|w| w.round().to_string()).as_deref(),
+        )?;
         self.aside_width()
     }
 
@@ -1135,9 +1138,7 @@ mod tests {
         db.update_issue(issue.id, &IssueChange::AddLabels(vec!["bug".into()]))
             .unwrap();
         assert_eq!(db.get_issue(issue.id).unwrap().text_version, v0);
-        let with_item = db
-            .add_checklist_items(issue.id, &["step".into()])
-            .unwrap();
+        let with_item = db.add_checklist_items(issue.id, &["step".into()]).unwrap();
         let v1 = with_item.text_version.clone();
         assert_ne!(v1, v0);
         let item = with_item.checklist[0].id;

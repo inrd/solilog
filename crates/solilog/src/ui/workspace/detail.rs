@@ -753,10 +753,7 @@ impl Workspace {
         let agent_description = !issue.description.is_empty() && issue.description_by.is_agent();
         // Room to write only while writing: otherwise the description is
         // as tall as its text, with no gap before what follows.
-        let editing_description = detail
-            .description
-            .focus_handle(cx)
-            .is_focused(window);
+        let editing_description = detail.description.focus_handle(cx).is_focused(window);
 
         let body = div()
             .flex()

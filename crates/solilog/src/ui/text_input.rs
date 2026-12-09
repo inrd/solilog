@@ -1120,7 +1120,11 @@ impl TextLayout {
         let row = row.min(starts.len() - 1);
         let start = starts[row];
         let last_row = row + 1 == starts.len();
-        let end = if last_row { line.len() } else { starts[row + 1] };
+        let end = if last_row {
+            line.len()
+        } else {
+            starts[row + 1]
+        };
         let layout = &line.unwrapped_layout;
         let x = position.x + layout.x_for_index(start);
         let local = layout.closest_index_for_x(x).clamp(start, end);
@@ -1710,7 +1714,9 @@ impl Focusable for TextInput {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use gpui::{FontId, GlyphId, LineLayout, ShapedGlyph, ShapedRun, WrapBoundary, WrappedLineLayout};
+    use gpui::{
+        FontId, GlyphId, LineLayout, ShapedGlyph, ShapedRun, WrapBoundary, WrappedLineLayout,
+    };
     use std::sync::Arc;
 
     /// `text` laid out in 10px-wide characters, wrapped before each offset

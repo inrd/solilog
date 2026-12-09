@@ -1896,8 +1896,7 @@ fn row_markers(
 ) -> impl IntoElement + use<> {
     let n = issue.id.0 as u64;
     let pixel = t.is_pixel_icons();
-    let slot =
-        |id: &'static str, width: f32| div().id((id, n)).flex().flex_none().min_w(px(width));
+    let slot = |id: &'static str, width: f32| div().id((id, n)).flex().flex_none().min_w(px(width));
     let description = columns.description.then(|| {
         slot("row-description", DESCRIPTION_COLUMN).when(!issue.description.is_empty(), |s| {
             s.child(description_icon(muted))

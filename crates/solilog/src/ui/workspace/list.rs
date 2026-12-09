@@ -307,9 +307,17 @@ mod tests {
 
         assert_eq!(list.next_to_review(0), Some(0), "in review");
         assert_eq!(list.next_to_review(2), Some(4), "skips 2 and 4");
-        assert_eq!(list.next_to_review(5), Some(4), "past the end: the last one");
+        assert_eq!(
+            list.next_to_review(5),
+            Some(4),
+            "past the end: the last one"
+        );
         list.issues[4].awaiting_triage = false;
-        assert_eq!(list.next_to_review(2), Some(1), "none after: the nearest before");
+        assert_eq!(
+            list.next_to_review(2),
+            Some(1),
+            "none after: the nearest before"
+        );
         list.issues[1].unreviewed = false;
         list.issues[0].status = Done;
         assert_eq!(list.next_to_review(0), None);

@@ -10,7 +10,8 @@
 use gpui::{
     AnyElement, App, ClickEvent, Context, CursorStyle, Decorations, Entity, FontWeight,
     IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ResizeEdge,
-    SharedString, Tiling, Window, WindowDecorations, div, linear_color_stop, linear_gradient, prelude::*, px, rgba, svg,
+    SharedString, Tiling, Window, WindowDecorations, div, linear_color_stop, linear_gradient,
+    prelude::*, px, rgba, svg,
 };
 
 use super::workspace::Workspace;

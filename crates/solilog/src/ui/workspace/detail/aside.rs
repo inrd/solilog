@@ -151,7 +151,10 @@ impl Workspace {
                 let remove = RemoveFromProject {
                     project: Some(p.clone()),
                 };
-                (project_chip(p.clone(), t).into_any_element(), remove.boxed_clone())
+                (
+                    project_chip(p.clone(), t).into_any_element(),
+                    remove.boxed_clone(),
+                )
             })
             .collect();
         chips_section(

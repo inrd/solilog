@@ -310,11 +310,9 @@ fn checklist(out: &Output, db: &Db, cmd: ChecklistCommand) -> Result<()> {
             item,
             text,
             if_text_version,
-        } => db.edit_checklist_item_if(
-            item,
-            &read_arg(text, "text")?,
-            if_text_version.as_deref(),
-        )?,
+        } => {
+            db.edit_checklist_item_if(item, &read_arg(text, "text")?, if_text_version.as_deref())?
+        }
         ChecklistCommand::Move {
             item,
             before,

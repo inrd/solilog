@@ -12,7 +12,8 @@ use std::path::{Path, PathBuf};
 use rusqlite::{Connection, OpenFlags};
 use solilog_core::{
     BackupReason, Check, Db, DecisionId, DecisionOwner, DecisionState, IssueFilter, IssueId,
-    LabelColor, LinkKind, NoteKind, PathOwnerKind, ProjectStatus, Receipt, RevisionField, Status, Verdict,
+    LabelColor, LinkKind, NoteKind, PathOwnerKind, ProjectStatus, Receipt, RevisionField, Status,
+    Verdict,
 };
 
 fn fixtures() -> Vec<PathBuf> {
