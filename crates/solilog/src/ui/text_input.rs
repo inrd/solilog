@@ -20,11 +20,10 @@ use std::time::{Duration, Instant};
 use gpui::{
     Action, App, AvailableSpace, Bounds, ClipboardItem, ContentMask, Context, CursorStyle,
     ElementId, ElementInputHandler, Entity, EntityInputHandler, EventEmitter, FocusHandle,
-    Focusable, GlobalElementId, Hitbox, HitboxBehavior, KeyContext, LayoutId,
+    Focusable, GlobalElementId, Hitbox, HitboxBehavior, Hsla, KeyContext, LayoutId,
     ModifiersChangedEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, PaintQuad,
-    Pixels, Point, ScrollHandle, SharedString, Style, TextAlign, TextRun,
-    UTF16Selection, UnderlineStyle, Window, WrappedLine, actions, div, fill, point, prelude::*, px,
-    relative, size,
+    Pixels, Point, ScrollHandle, SharedString, Style, TextAlign, TextRun, UTF16Selection,
+    UnderlineStyle, Window, WrappedLine, actions, div, fill, point, prelude::*, px, relative, size,
 };
 use unicode_segmentation::*;
 
@@ -192,6 +191,10 @@ pub struct Link {
 /// Finds the links in a text, in order and not overlapping.
 type LinkFinder = Rc<dyn Fn(&str, &App) -> Vec<Link>>;
 
+/// Finds the colored parts of a text (byte ranges and their colors), in
+/// order and not overlapping.
+type ColorFinder = Rc<dyn Fn(&str, &App) -> Vec<(Range<usize>, Hsla)>>;
+
 /// Emitted when the user presses Enter in a single-line input.
 pub struct Submit;
 
@@ -217,6 +220,7 @@ pub struct TextInput {
     /// The scrolling container to scroll so that the cursor stays visible.
     autoscroll: Option<ScrollHandle>,
     links: Option<LinkFinder>,
+    colors: Option<ColorFinder>,
     /// The cursor moved since the last paint: scroll to it.
     cursor_moved: bool,
     last_layout: Option<TextLayout>,
@@ -249,6 +253,7 @@ impl TextInput {
             goal_x: None,
             autoscroll: None,
             links: None,
+            colors: None,
             cursor_moved: false,
             last_layout: None,
             last_bounds: None,
@@ -296,6 +301,17 @@ impl TextInput {
     /// the input is drawn, so links follow the text and what they point to.
     pub fn links(mut self, find: impl Fn(&str, &App) -> Vec<Link> + 'static) -> Self {
         self.links = Some(Rc::new(find));
+        self
+    }
+
+    /// Colors parts of the text, as `find` finds them (links keep their
+    /// own color). Like [`TextInput::links`], it is called whenever the
+    /// input is drawn.
+    pub fn colors(
+        mut self,
+        find: impl Fn(&str, &App) -> Vec<(Range<usize>, Hsla)> + 'static,
+    ) -> Self {
+        self.colors = Some(Rc::new(find));
         self
     }
 
@@ -1234,11 +1250,17 @@ fn display(input: &TextInput, window: &Window, cx: &App) -> Display {
         ..base.clone()
     };
 
+    let colors = input
+        .colors
+        .as_ref()
+        .map(|find| find(content, cx))
+        .unwrap_or_default();
+
     let mut text = String::with_capacity(content.len());
     let mut runs = Vec::new();
     let mut map = OffsetMap::default();
     let mut laid_out = Vec::new();
-    let mut push = |text: &mut String, shown: &str, run: &TextRun| {
+    let push = |text: &mut String, runs: &mut Vec<TextRun>, shown: &str, run: &TextRun| {
         if !shown.is_empty() {
             text.push_str(shown);
             runs.push(TextRun {
@@ -1247,13 +1269,31 @@ fn display(input: &TextInput, window: &Window, cx: &App) -> Display {
             });
         }
     };
+    // Text outside links: in its colors where it has some.
+    let push_plain = |text: &mut String, runs: &mut Vec<TextRun>, range: Range<usize>| {
+        let mut at = range.start;
+        for (colored, color) in &colors {
+            let colored = colored.start.max(at)..colored.end.min(range.end);
+            if colored.is_empty() || content.get(colored.clone()).is_none() {
+                continue;
+            }
+            push(text, runs, &content[at..colored.start], &base);
+            let run = TextRun {
+                color: *color,
+                ..base.clone()
+            };
+            push(text, runs, &content[colored.clone()], &run);
+            at = colored.end;
+        }
+        push(text, runs, &content[at..range.end], &base);
+    };
     let mut done = 0;
     for link in links {
         let range = link.range.clone();
         if range.start < done || content.get(range.clone()).is_none() {
             continue;
         }
-        push(&mut text, &content[done..range.start], &base);
+        push_plain(&mut text, &mut runs, done..range.start);
         let cursor_on_it = editing && selection.start <= range.end && range.start <= selection.end;
         let label = link
             .label
@@ -1262,7 +1302,7 @@ fn display(input: &TextInput, window: &Window, cx: &App) -> Display {
         let shown = label
             .as_ref()
             .map_or(&content[range.clone()], |l| l.as_str());
-        push(&mut text, shown, &link_run);
+        push(&mut text, &mut runs, shown, &link_run);
         if label.is_some() {
             map.replaced.push((range.clone(), start..text.len()));
         }
@@ -1272,7 +1312,7 @@ fn display(input: &TextInput, window: &Window, cx: &App) -> Display {
         });
         done = range.end;
     }
-    push(&mut text, &content[done..], &base);
+    push_plain(&mut text, &mut runs, done..content.len());
 
     if let Some(marked) = &input.marked_range {
         let marked = map.to_display(marked.start)..map.to_display(marked.end);

@@ -29,12 +29,12 @@ use std::ops::Range;
 use std::time::{Duration, Instant};
 
 use gpui::{
-    Action, ClickEvent, Context, Entity, ExternalPaths, FocusHandle, Focusable, FontWeight,
-    IntoElement, ScrollHandle, Subscription, Task, Window, div, prelude::*, px,
+    Action, App, ClickEvent, Context, Entity, ExternalPaths, FocusHandle, Focusable, FontWeight,
+    Hsla, IntoElement, ScrollHandle, Subscription, Task, Window, div, prelude::*, px,
 };
 use solilog_core::{
-    Activity, ActivityKind, Db, Decision, DecisionOwner, Issue, IssueEdit, IssueId, Note, Status,
-    format_age, issue_mentions, normalize_description, web_links,
+    Activity, ActivityKind, Db, Decision, DecisionOwner, Issue, IssueEdit, IssueId, MarkdownStyle,
+    Note, Status, format_age, issue_mentions, markdown_spans, normalize_description, web_links,
 };
 
 use super::Workspace;
@@ -121,6 +121,24 @@ fn title_changed(text: &str, saved: &str) -> bool {
     text.trim() != saved
 }
 
+/// The colors of a description's Markdown, from the theme.
+fn markdown_colors(text: &str, cx: &App) -> Vec<(Range<usize>, Hsla)> {
+    let colors = theme::current(cx).colors.markdown;
+    markdown_spans(text)
+        .into_iter()
+        .map(|(range, style)| {
+            let color = match style {
+                MarkdownStyle::Heading => colors.heading,
+                MarkdownStyle::Emphasis => colors.emphasis,
+                MarkdownStyle::Code => colors.code,
+                MarkdownStyle::Quote => colors.quote,
+                MarkdownStyle::Syntax => colors.syntax,
+            };
+            (range, color)
+        })
+        .collect()
+}
+
 pub(super) fn description_changed(text: &str, saved: &str) -> bool {
     normalize_description(text) != saved
 }
@@ -182,7 +200,8 @@ impl Workspace {
                         .upgrade()
                         .map(|w| w.read(cx).description_links(text))
                         .unwrap_or_default()
-                });
+                })
+                .colors(markdown_colors);
             input.reset_text(issue.description.clone(), cx);
             input
         });

@@ -95,6 +95,16 @@ pub struct StatusColors {
     pub glyph: Hsla,
 }
 
+/// Colors of Markdown in descriptions (`solilog_core::markdown_spans`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MarkdownColors {
+    pub heading: Hsla,
+    pub emphasis: Hsla,
+    pub code: Hsla,
+    pub quote: Hsla,
+    pub syntax: Hsla,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct LabelPalette {
     pub red: Hsla,
@@ -145,6 +155,7 @@ pub struct ThemeColors {
     pub glass_glow: Hsla,
     pub status: StatusColors,
     pub labels: LabelPalette,
+    pub markdown: MarkdownColors,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -587,6 +598,18 @@ struct RawColors {
     status: RawStatusColors,
     #[serde(default)]
     labels: RawLabelPalette,
+    #[serde(default)]
+    markdown: RawMarkdownColors,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawMarkdownColors {
+    heading: Option<String>,
+    emphasis: Option<String>,
+    code: Option<String>,
+    quote: Option<String>,
+    syntax: Option<String>,
 }
 
 #[derive(Default, Deserialize)]
@@ -723,6 +746,13 @@ fn parse_complete(id: &str, source: &str) -> Result<Theme> {
                 purple: rgb(0).into(),
                 pink: rgb(0).into(),
                 gray: rgb(0).into(),
+            },
+            markdown: MarkdownColors {
+                heading: rgb(0).into(),
+                emphasis: rgb(0).into(),
+                code: rgb(0).into(),
+                quote: rgb(0).into(),
+                syntax: rgb(0).into(),
             },
         },
     };
@@ -899,6 +929,14 @@ fn merge_raw(theme: &mut Theme, raw: &RawTheme) -> Result<()> {
     apply_color(&mut l.purple, rl.purple.as_deref(), "labels.purple")?;
     apply_color(&mut l.pink, rl.pink.as_deref(), "labels.pink")?;
     apply_color(&mut l.gray, rl.gray.as_deref(), "labels.gray")?;
+
+    let m = &mut c.markdown;
+    let rm = &rc.markdown;
+    apply_color(&mut m.heading, rm.heading.as_deref(), "markdown.heading")?;
+    apply_color(&mut m.emphasis, rm.emphasis.as_deref(), "markdown.emphasis")?;
+    apply_color(&mut m.code, rm.code.as_deref(), "markdown.code")?;
+    apply_color(&mut m.quote, rm.quote.as_deref(), "markdown.quote")?;
+    apply_color(&mut m.syntax, rm.syntax.as_deref(), "markdown.syntax")?;
 
     Ok(())
 }
@@ -1184,6 +1222,27 @@ mod tests {
         assert_eq!(builtins[6].appearance, Appearance::Dark);
         assert_eq!(builtins[6].chrome, Chrome::Glass);
         assert_eq!(builtins[6].titlebar, TitlebarStyle::Glass);
+    }
+
+    #[test]
+    fn builtin_markdown_colors_are_legible() {
+        for theme in load_builtins() {
+            let m = theme.colors.markdown;
+            for (name, color) in [
+                ("heading", m.heading),
+                ("emphasis", m.emphasis),
+                ("code", m.code),
+                ("quote", m.quote),
+                ("syntax", m.syntax),
+            ] {
+                let ratio = contrast_ratio(color, theme.colors.input);
+                assert!(
+                    ratio >= 3.,
+                    "{}: markdown.{name} contrast {ratio:.2}",
+                    theme.id
+                );
+            }
+        }
     }
 
     #[test]

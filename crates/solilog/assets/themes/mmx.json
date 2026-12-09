@@ -63,6 +63,13 @@
       "purple": "#6b21a8",
       "pink": "#a81868",
       "gray": "#5a5a5a"
+    },
+    "markdown": {
+      "heading": "#6b21a8",
+      "emphasis": "#b85000",
+      "code": "#007a7a",
+      "quote": "#007a24",
+      "syntax": "#545454"
     }
   }
 }

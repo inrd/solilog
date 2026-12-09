@@ -133,6 +133,19 @@ status icons and project chips).
 The 9 label colors: `red`, `orange`, `yellow`, `green`, `teal`, `blue`,
 `purple`, `pink`, `gray`.
 
+### `colors.markdown`
+
+Colors of Markdown in issue descriptions, which stay as written and are only
+colored:
+
+| Token | Used for |
+|---|---|
+| `heading` | Heading text (`# Title`). |
+| `emphasis` | Emphasized and strong text (`*a*`, `**b**`). |
+| `code` | Inline code and fenced code blocks. |
+| `quote` | Quoted text (`> …`). |
+| `syntax` | The markup itself: `#`, `>`, list markers, `*`, backticks, code fences, rules. |
+
 ## Built-in presets
 
 For complete examples, see the built-in presets in the repository:

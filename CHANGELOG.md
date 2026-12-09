@@ -6,6 +6,13 @@ the scheme in AGENTS.md ("Versions and releases").
 
 ## [Unreleased]
 
+### Added
+
+- Markdown in issue descriptions is colored: headings, emphasis, code,
+  code blocks, quotes and the markup itself each get their own color, while
+  the text stays as written. Themes set these colors under
+  `colors.markdown`.
+
 ## [0.2.8] - 2026-12-01
 
 ### Added
