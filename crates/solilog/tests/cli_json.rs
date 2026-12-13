@@ -567,6 +567,12 @@ fn json_output_matches_snapshots() {
             "review.json",
         ],
     );
+    // The tour as diffeon gets it: opening with the issue.
+    cli.check(
+        "issue-tour",
+        &["issue", "tour", &toured, "--tour", "tour.json"],
+    );
+
     // Without diffeon, reviewing it there opens nothing and changes nothing.
     cli.json(&[
         "issue",

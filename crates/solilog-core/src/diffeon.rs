@@ -16,6 +16,10 @@
 //! - An agent that ran a live review hands its review over with the
 //!   receipt ([`Db::request_review_after`]): the user's verdict there is
 //!   the verdict on the issue, so the work isn't approved twice.
+//! - A tour opens with the issue it is for: its title, description and
+//!   the decisions that apply ([`with_opening`], [`Db::issue_tour`]), in
+//!   the notes document's own `title` and `description`, so diffeon shows
+//!   them without knowing what an issue is.
 
 use std::io::{BufRead as _, BufReader, Read as _};
 use std::path::{Path, PathBuf};
@@ -26,6 +30,8 @@ use anyhow::{Context as _, Result};
 use serde::Deserialize;
 use serde_json::Value;
 
+use crate::decision::{Decision, DecisionOwner};
+use crate::issue::Issue;
 use crate::review::Verdict;
 
 /// Environment variable naming the `diffeon` binary, when it isn't found on
@@ -189,6 +195,8 @@ pub struct TourStop {
 /// the tour's order, then those left out of it. Anything it doesn't
 /// understand is skipped.
 pub fn tour_outline(tour: &Value) -> TourOutline {
+    // In the issue, its own opening would only repeat it.
+    let tour = &without_opening(tour);
     let text = |v: &Value, key: &str| {
         v.get(key)
             .and_then(Value::as_str)
@@ -261,6 +269,120 @@ pub fn tour_outline(tour: &Value) -> TourOutline {
         description: text(tour, "description"),
         stops,
     }
+}
+
+/// The field of a notes document where [`with_opening`] keeps the opening
+/// it wrote, so that it can take it out again. diffeon ignores fields it
+/// doesn't know.
+const OPENING_FIELD: &str = "solilog_opening";
+
+/// Heading of the agent's own description, after the opening.
+const CHANGE_HEADING: &str = "## The change";
+
+/// diffeon's limits on a notes document's title and description, in
+/// characters (UTF-16 units there; a margin covers the difference).
+const TITLE_LIMIT: usize = 200;
+const DESCRIPTION_LIMIT: usize = 60 * 1024;
+
+/// A notes document (or a new one, without `tour`) that opens with the
+/// issue: its id and title, its description, and the decisions that apply
+/// to it, before the agent's own description. Without a title of its own,
+/// the tour takes the issue's. Writing it again replaces the earlier
+/// opening rather than adding another.
+pub fn with_opening(tour: Option<&Value>, issue: &Issue, decisions: &[Decision]) -> Value {
+    let mut tour = tour.map(without_opening).unwrap_or_else(|| {
+        let mut new = serde_json::Map::new();
+        new.insert("version".into(), 1.into());
+        Value::Object(new)
+    });
+    let Some(doc) = tour.as_object_mut() else {
+        return tour;
+    };
+
+    let mut opening = format!("## {} · {}", issue.id, issue.title.trim());
+    let description = issue.description.trim();
+    if !description.is_empty() {
+        opening.push_str("\n\n");
+        opening.push_str(description);
+    }
+    if !decisions.is_empty() {
+        opening.push_str("\n\n**Decisions**\n");
+        for decision in decisions {
+            let text = decision
+                .text
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ");
+            opening.push_str(&format!("\n- {text}"));
+            if !matches!(decision.owner, DecisionOwner::Issue { .. }) {
+                opening.push_str(&format!(" *({})*", decision.owner));
+            }
+        }
+    }
+    let own = doc
+        .get("description")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|d| !d.is_empty())
+        .map(str::to_owned);
+    // The agent's description is kept whole; the issue's is cut short
+    // when both don't fit.
+    let room = DESCRIPTION_LIMIT.saturating_sub(
+        own.as_ref()
+            .map_or(0, |d| d.chars().count() + CHANGE_HEADING.len() + 4),
+    );
+    if opening.chars().count() > room {
+        opening = opening
+            .chars()
+            .take(room.saturating_sub(1))
+            .collect::<String>();
+        opening.push('…');
+    }
+    let full = match own {
+        Some(own) => format!("{opening}\n\n{CHANGE_HEADING}\n\n{own}"),
+        None => opening.clone(),
+    };
+    doc.insert("description".into(), full.into());
+    doc.insert(OPENING_FIELD.into(), opening.into());
+
+    let has_title = doc
+        .get("title")
+        .and_then(Value::as_str)
+        .is_some_and(|t| !t.trim().is_empty());
+    if !has_title {
+        let title = format!("{} · {}", issue.id, issue.title.trim());
+        doc.insert(
+            "title".into(),
+            title.chars().take(TITLE_LIMIT).collect::<String>().into(),
+        );
+    }
+    tour
+}
+
+/// A notes document as the agent wrote it: [`with_opening`]'s opening
+/// taken out of its description (the title it may have added stays).
+pub fn without_opening(tour: &Value) -> Value {
+    let mut tour = tour.clone();
+    let Some(doc) = tour.as_object_mut() else {
+        return tour;
+    };
+    let Some(Value::String(opening)) = doc.remove(OPENING_FIELD) else {
+        return tour;
+    };
+    if let Some(rest) = doc
+        .get("description")
+        .and_then(Value::as_str)
+        .and_then(|d| d.strip_prefix(opening.as_str()))
+    {
+        let rest = rest.trim_start();
+        let rest = rest.strip_prefix(CHANGE_HEADING).unwrap_or(rest).trim();
+        if rest.is_empty() {
+            doc.remove("description");
+        } else {
+            doc.insert("description".into(), rest.to_owned().into());
+        }
+    }
+    tour
 }
 
 /// Checks a revision range for diffeon (`main..feature`, `3f2a9c1`): one

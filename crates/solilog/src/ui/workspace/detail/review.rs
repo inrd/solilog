@@ -286,7 +286,7 @@ impl Workspace {
         self.footer.notice = Some(format!("Opening {id} in diffeon…"));
         cx.notify();
         let started = cx.background_executor().spawn(async move {
-            DiffeonSession::start(&diffeon, &target.repo, &target.range, target.tour.as_ref())
+            DiffeonSession::start(&diffeon, &target.repo, &target.range, Some(&target.tour))
         });
         cx.spawn(async move |this, cx| {
             let session = started.await;

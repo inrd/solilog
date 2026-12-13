@@ -19,7 +19,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::Db;
-use crate::diffeon::{DiffeonReview, check_tour, normalize_range};
+use crate::decision::DecisionOwner;
+use crate::diffeon::{DiffeonReview, check_tour, normalize_range, with_opening};
 use crate::issue::{Issue, IssueChange, IssueId, Status};
 use crate::note::{Note, NoteKind, normalize_note_text};
 use crate::path_map::{mapped_path, normalize_mapped_path};
@@ -161,12 +162,13 @@ fn normalize_receipt(receipt: &Receipt) -> Result<Receipt> {
 }
 
 /// Where to review an issue's change again in diffeon: its latest
-/// receipt's revision range, repository and tour.
+/// receipt's revision range and repository, and its tour opening with the
+/// issue ([`Db::issue_tour`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DiffeonTarget {
     pub repo: PathBuf,
     pub range: String,
-    pub tour: Option<Value>,
+    pub tour: Value,
 }
 
 /// The status a verdict puts an issue in.
@@ -299,8 +301,20 @@ impl Db {
         Ok(DiffeonTarget {
             repo,
             range: range.clone(),
-            tour: receipt.tour.clone(),
+            tour: self.issue_tour(id, receipt.tour.as_ref())?,
         })
+    }
+
+    /// A diffeon notes document for an issue's change: `tour` (or a new
+    /// one) opening with the issue's title, description and the decisions
+    /// that apply to it ([`with_opening`]), as they are now.
+    pub fn issue_tour(&self, id: IssueId, tour: Option<&Value>) -> Result<Value> {
+        if let Some(tour) = tour {
+            check_tour(tour)?;
+        }
+        let issue = self.get_issue(id)?;
+        let decisions = self.inherited_decisions(&DecisionOwner::Issue { id })?;
+        Ok(with_opening(tour, &issue, &decisions))
     }
 
     /// Adds a review note and sets the status that goes with it. Call
@@ -659,7 +673,13 @@ mod tests {
         assert!(stored.has_range());
         let target = db.diffeon_target(issue.id).unwrap();
         assert_eq!(target.range, "abc..def");
-        assert_eq!(target.tour, Some(tour.clone()));
+        assert_eq!(target.tour["title"], "T");
+        assert!(
+            target.tour["description"]
+                .as_str()
+                .unwrap()
+                .starts_with(&format!("## {} · x", issue.id))
+        );
         assert_eq!(
             stored.repo_path().unwrap().canonicalize().unwrap(),
             repo.canonicalize().unwrap()
@@ -808,5 +828,76 @@ mod tests {
         let todo = db.apply_diffeon_review(b, &back).unwrap().unwrap();
         assert_eq!(todo.issue.status, Status::Todo);
         assert_eq!(todo.note.text, "Changes requested in diffeon.");
+    }
+
+    #[test]
+    fn a_tour_opens_with_its_issue() {
+        use crate::{DecisionOwner, IssueChange, tour_outline};
+        let db = Db::open_in_memory().unwrap();
+        let issue = db
+            .create_issue(&NewIssue::new("Fade the tail").description("It stops dead.\n"))
+            .unwrap();
+        db.update_issue(issue.id, &IssueChange::AddLabels(vec!["audio".into()]))
+            .unwrap();
+        db.record_decision(&DecisionOwner::Issue { id: issue.id }, "Linear fade only.")
+            .unwrap();
+        db.record_decision(
+            &DecisionOwner::Label {
+                name: "audio".into(),
+            },
+            "No allocation in the\naudio thread.",
+        )
+        .unwrap();
+        let id = issue.id;
+        let mine = serde_json::json!({
+            "version": 1, "title": "Add a fade", "description": "Fades over 50 ms.",
+            "notes": [], "tour": []
+        });
+
+        let tour = db.issue_tour(id, Some(&mine)).unwrap();
+        assert_eq!(tour["title"], "Add a fade");
+        assert_eq!(
+            tour["description"],
+            format!(
+                "## {id} · Fade the tail\n\nIt stops dead.\n\n**Decisions**\n\
+                 \n- Linear fade only.\n- No allocation in the audio thread. *(label audio)*\
+                 \n\n## The change\n\nFades over 50 ms."
+            )
+        );
+        assert_eq!(tour["notes"], mine["notes"]);
+        // Again on its own output: the same, not a second opening.
+        assert_eq!(db.issue_tour(id, Some(&tour)).unwrap(), tour);
+        // The agent's document comes back, and the issue shows only that.
+        assert_eq!(crate::without_opening(&tour), mine);
+        assert_eq!(
+            tour_outline(&tour).description.as_deref(),
+            Some("Fades over 50 ms.")
+        );
+
+        // Without a tour: the opening alone, with the issue's title.
+        let bare = db.issue_tour(id, None).unwrap();
+        assert_eq!(bare["version"], 1);
+        assert_eq!(bare["title"], format!("{id} · Fade the tail"));
+        assert!(
+            bare["description"]
+                .as_str()
+                .unwrap()
+                .ends_with("*(label audio)*")
+        );
+        assert_eq!(tour_outline(&bare).description, None);
+
+        // A long issue description is cut short; the agent's stays whole.
+        let long = "word ".repeat(20_000);
+        let edit = crate::IssueEdit {
+            description: Some(long),
+            ..Default::default()
+        };
+        db.edit_issue(id, &edit).unwrap();
+        let tour = db.issue_tour(id, Some(&mine)).unwrap();
+        let description = tour["description"].as_str().unwrap();
+        assert!(description.chars().count() <= 60 * 1024);
+        assert!(description.contains("…\n\n## The change\n\nFades over 50 ms."));
+
+        assert!(db.issue_tour(id, Some(&serde_json::json!([]))).is_err());
     }
 }

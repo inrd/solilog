@@ -18,6 +18,10 @@ the scheme in AGENTS.md ("Versions and releases").
   requesting changes sends it back to Todo with your comments in its
   notes, whether the review was opened from the issue or by the agent
   (`request-review --diffeon-review`). No second approval in Solilog.
+- A diffeon tour opens with its issue: its title, description and the
+  decisions that apply, before the agent's description. "Review in
+  diffeon" adds it, and agents add it to a live review with
+  `solilog issue tour`.
 
 ## [0.2.9] - 2026-12-09
 

@@ -563,6 +563,22 @@ pub enum IssueCommand {
     /// /usr/local/bin, or set `SOLILOG_DIFFEON`) or the receipt has no
     /// range.
     ReviewInDiffeon { id: IssueId },
+    /// Print a diffeon notes document for an issue's change, opening with
+    /// the issue: its id, title, description and the decisions that apply
+    /// to it, before your own description (the title is yours, or the
+    /// issue's if you gave none). Always JSON: give it to diffeon
+    /// (`diffeon --notes`) so the user reads what the change is for first.
+    /// Running it again on its own output replaces the opening.
+    ///
+    /// Example: `solilog issue tour SOL-12 --tour notes.json >
+    /// review-notes.json && diffeon --no-open --notes review-notes.json`
+    Tour {
+        id: IssueId,
+        /// Your notes file (title, description, notes, tour); `-` reads it
+        /// from stdin. Without it, the document has only the opening.
+        #[arg(long, value_name = "NOTES.JSON")]
+        tour: Option<String>,
+    },
     /// Approve issues in review (`in_review`): set them done and print them
     /// with the review note added. All or nothing. Meant for the user: an
     /// agent should only record an approval the user gave it.

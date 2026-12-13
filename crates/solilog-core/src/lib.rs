@@ -52,6 +52,7 @@ pub use decision::{Decision, DecisionId, DecisionOwner, DecisionState, normalize
 pub use diffeon::{
     DIFFEON_ENV, DiffeonComment, DiffeonReview, DiffeonSession, DiffeonVerdict, TourOutline,
     TourStop, check_tour, diffeon_missing, find_diffeon, normalize_range, tour_outline,
+    with_opening, without_opening,
 };
 pub use filter::IssueFilter;
 pub use issue::{

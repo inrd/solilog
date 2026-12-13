@@ -275,11 +275,17 @@ fn issue(out: &Output, db: &Db, cmd: IssueCommand) -> Result<()> {
             let summary = read_arg(summary, "summary")?;
             out.handoff(&db.request_review_after(id, &summary, &receipt, review.as_ref())?)
         }
+        IssueCommand::Tour { id, tour } => {
+            let tour = tour.map(|t| read_json_arg(t, "the tour")).transpose()?;
+            let tour = db.issue_tour(id, tour.as_ref())?;
+            println!("{}", serde_json::to_string_pretty(&tour)?);
+            Ok(())
+        }
         IssueCommand::ReviewInDiffeon { id } => {
             let target = db.diffeon_target(id)?;
             let diffeon = find_diffeon().ok_or_else(diffeon_missing)?;
             let session =
-                DiffeonSession::start(&diffeon, &target.repo, &target.range, target.tour.as_ref())?;
+                DiffeonSession::start(&diffeon, &target.repo, &target.range, Some(&target.tour))?;
             eprintln!("Reviewing {id} in diffeon: {}", session.url);
             match session.wait()? {
                 Some(review) => match db.apply_diffeon_review(id, &review)? {

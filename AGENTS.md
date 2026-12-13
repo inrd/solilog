@@ -225,7 +225,10 @@ writing SQL or validation in `crates/solilog`, move it to core.
   is shown as plain text (`tour_outline`); `Db::diffeon_target` plus
   `DiffeonSession` open the range again, and the review's verdict is the
   issue's (`Db::apply_diffeon_review`; an agent hands over a live one with
-  `Db::request_review_after`). Without diffeon (`find_diffeon`: `PATH`,
+  `Db::request_review_after`). A tour given to diffeon opens with its
+  issue (`Db::issue_tour`, `with_opening`: title, description, decisions,
+  in the notes document's own `title`/`description`, marked so that it
+  is replaced, not repeated). Without diffeon (`find_diffeon`: `PATH`,
   the usual install folders, `$SOLILOG_DIFFEON`), commands that would open
   it fail and change nothing.
 - **View**: a named, saved `IssueFilter` (statuses, open only, labels (all

@@ -1,0 +1,28 @@
+{
+  "command": "solilog issue tour SOL-4 --tour tour.json --json",
+  "output": {
+    "version": 1,
+    "title": "Fade the tail",
+    "description": "## SOL-4 · Fade the tail\n\n## The change\n\nA short fade.",
+    "notes": [
+      {
+        "id": "fade",
+        "file": "src/tail.rs",
+        "lines": {
+          "start": 3,
+          "end": 9
+        },
+        "title": "The fade",
+        "body": "Linear, 20 ms."
+      }
+    ],
+    "tour": [
+      "fade",
+      {
+        "file": "src/mix.rs",
+        "op": "op-1"
+      }
+    ],
+    "solilog_opening": "## SOL-4 · Fade the tail"
+  }
+}
