@@ -2539,9 +2539,13 @@ impl Workspace {
             .shown_label()
             .map(|label| self.render_label_header(label, cx));
         let t = theme::current(cx);
+        // Flex boxes, not blocks: in a block, the input (as wide as its
+        // parent) is laid out with no width when a header above is taller
+        // than its maximum height, and nothing of it shows.
         let new_issue_bar = if t.is_bevel() {
             div()
                 .key_context("NewIssue")
+                .flex()
                 .px_3()
                 .py_2()
                 .bg(t.colors.surface)
@@ -2550,6 +2554,9 @@ impl Workspace {
                 .child(
                     div()
                         .relative()
+                        .flex()
+                        .flex_1()
+                        .min_w_0()
                         .px_2()
                         .py_1()
                         .bg(t.colors.input)
@@ -2559,6 +2566,7 @@ impl Workspace {
         } else {
             div()
                 .key_context("NewIssue")
+                .flex()
                 .px_4()
                 .py_3()
                 .border_b_1()

@@ -23,6 +23,11 @@ the scheme in AGENTS.md ("Versions and releases").
   diffeon" adds it, and agents add it to a live review with
   `solilog issue tour`.
 
+### Fixed
+
+- The new-issue field no longer disappears under a label or project whose
+  description and decisions fill the top half of the window.
+
 ## [0.2.9] - 2026-12-09
 
 ### Added
