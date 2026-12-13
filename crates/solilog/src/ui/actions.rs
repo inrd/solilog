@@ -503,6 +503,12 @@ pub mod issue {
             /// Approve the selected issues that are in review: they become
             /// done, with an approval in their notes, and are marked reviewed.
             Approve,
+            /// Review the issue in review again in diffeon: opens the change
+            /// of its latest receipt (the revision range the agent gave,
+            /// with its tour) in the browser. The verdict sent there is
+            /// the issue's: approved, it is done; changes requested, it goes
+            /// back to Todo with the comments in its notes.
+            ReviewInDiffeon,
             /// Decline the selected issues that are awaiting triage (filed
             /// by an agent, never reviewed): they are cancelled, with a
             /// note saying so, and kept so that agents find them before

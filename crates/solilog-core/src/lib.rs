@@ -12,6 +12,7 @@ mod context;
 mod db;
 mod decision;
 mod dependency;
+mod diffeon;
 mod filter;
 mod issue;
 mod label;
@@ -48,6 +49,10 @@ pub use cli_link::{
 pub use context::{IssueContext, IssueSummary, ProjectSummary};
 pub use db::{Db, default_path};
 pub use decision::{Decision, DecisionId, DecisionOwner, DecisionState, normalize_decision_text};
+pub use diffeon::{
+    DIFFEON_ENV, DiffeonComment, DiffeonReview, DiffeonSession, DiffeonVerdict, TourOutline,
+    TourStop, check_tour, diffeon_missing, find_diffeon, normalize_range, tour_outline,
+};
 pub use filter::IssueFilter;
 pub use issue::{
     CompactIssue, ISSUE_PREFIX, Issue, IssueChange, IssueEdit, IssueId, NewIssue, Status,
@@ -62,7 +67,7 @@ pub use note::{Note, NoteId, NoteKind, normalize_note_text};
 pub use order::Placement;
 pub use path_map::{MappedPath, PathMapping, PathOwnerKind, normalize_mapped_path};
 pub use project::{NewProject, Project, ProjectStatus, ProjectUpdate};
-pub use review::{Check, Handoff, Receipt, Verdict, latest_receipt};
+pub use review::{Check, DiffeonTarget, Handoff, Receipt, Verdict, latest_receipt};
 pub use revision::{Revision, RevisionField, RevisionId, RevisionReason, format_age};
 pub use search::{SearchField, SearchHit, SearchMatch, SearchQuery};
 pub use settings::{ReviewSettings, Setting, Settings};

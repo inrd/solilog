@@ -12,12 +12,17 @@
 //! ("I saw these changes"), though when the user does either, the issue is
 //! marked reviewed too.
 
+use std::path::PathBuf;
+
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use crate::Db;
+use crate::diffeon::{DiffeonReview, check_tour, normalize_range};
 use crate::issue::{Issue, IssueChange, IssueId, Status};
 use crate::note::{Note, NoteKind, normalize_note_text};
+use crate::path_map::{mapped_path, normalize_mapped_path};
 
 /// One check run before handing work off: a command or test, and whether it
 /// passed.
@@ -39,12 +44,35 @@ pub struct Receipt {
     pub commits: Vec<String>,
     /// Files changed (paths), as given.
     pub files: Vec<String>,
+    /// The change's tour: the diffeon notes document the agent presented
+    /// it with (`diffeon.rs`), kept as given.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tour: Option<Value>,
+    /// The revision range the change is in (`main..feature`), to review it
+    /// again in diffeon.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub range: Option<String>,
+    /// The repository the range is in, stored like a mapped path (`~/…`
+    /// under the home directory).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub repo: Option<String>,
 }
 
 impl Receipt {
     /// `true` when every check passed (or there is none).
     pub fn all_passed(&self) -> bool {
         self.checks.iter().all(|c| c.passed)
+    }
+
+    /// The repository on this machine, when the receipt has one.
+    pub fn repo_path(&self) -> Option<PathBuf> {
+        self.repo.clone().map(|repo| mapped_path(repo).absolute)
+    }
+
+    /// Whether the change can be reviewed again in diffeon: the receipt
+    /// says where it is (a revision range in a repository).
+    pub fn has_range(&self) -> bool {
+        self.range.is_some() && self.repo.is_some()
     }
 }
 
@@ -67,6 +95,11 @@ pub enum Verdict {
 pub struct Handoff {
     pub issue: Issue,
     pub note: Note,
+    /// With a receipt handed over with the user's review
+    /// ([`Db::request_review_after`]): the note that review added (the
+    /// verdict, or the comments when there was none).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub review: Option<Note>,
 }
 
 /// The latest receipt in a worklog (oldest first, as
@@ -106,7 +139,43 @@ fn normalize_receipt(receipt: &Receipt) -> Result<Receipt> {
             .iter()
             .map(|f| clean("file", f))
             .collect::<Result<_>>()?,
+        tour: match &receipt.tour {
+            Some(tour) => {
+                check_tour(tour)?;
+                Some(tour.clone())
+            }
+            None => None,
+        },
+        range: receipt.range.as_deref().map(normalize_range).transpose()?,
+        repo: match receipt.repo.as_deref() {
+            Some(repo) => Some(normalize_mapped_path(repo, dirs::home_dir().as_deref())?),
+            None => {
+                anyhow::ensure!(
+                    receipt.range.is_none(),
+                    "a receipt's revision range needs its repository"
+                );
+                None
+            }
+        },
     })
+}
+
+/// Where to review an issue's change again in diffeon: its latest
+/// receipt's revision range, repository and tour.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DiffeonTarget {
+    pub repo: PathBuf,
+    pub range: String,
+    pub tour: Option<Value>,
+}
+
+/// The status a verdict puts an issue in.
+fn review_status(verdict: Verdict) -> Status {
+    match verdict {
+        Verdict::Approved => Status::Done,
+        Verdict::ChangesRequested => Status::Todo,
+        Verdict::Declined => Status::Cancelled,
+    }
 }
 
 impl Db {
@@ -116,6 +185,22 @@ impl Db {
     /// new receipt; earlier ones stay. Without handoff review
     /// (`ReviewSettings::handoff`), the issue is done at once instead.
     pub fn request_review(&self, id: IssueId, summary: &str, receipt: &Receipt) -> Result<Handoff> {
+        self.request_review_after(id, summary, receipt, None)
+    }
+
+    /// [`Db::request_review`], with the user's review of the change in
+    /// diffeon when the agent presented it there: that verdict is the
+    /// issue's, so it isn't approved twice. Approved, the issue is done;
+    /// changes requested, it goes back to `todo`; either way with the
+    /// review as a review note ([`DiffeonReview::note_text`]). Without a
+    /// verdict, it is handed off as usual, with the comments as a note.
+    pub fn request_review_after(
+        &self,
+        id: IssueId,
+        summary: &str,
+        receipt: &Receipt,
+        review: Option<&DiffeonReview>,
+    ) -> Result<Handoff> {
         let summary = normalize_note_text(summary)
             .map_err(|_| anyhow::anyhow!("a receipt needs a summary"))?;
         let receipt = normalize_receipt(receipt)?;
@@ -128,17 +213,108 @@ impl Db {
             issue.status
         );
         let note = self.insert_note(id, &summary, &NoteKind::Receipt(receipt))?;
-        let status = if self.review_settings()?.handoff {
-            Status::InReview
-        } else {
-            Status::Done
+        let review_note = match review.and_then(|r| r.verdict().map(|v| (r, v))) {
+            Some((review, verdict)) => {
+                let status = review_status(verdict);
+                Some(self.record_verdict(id, &review.note_text(), verdict, status)?)
+            }
+            None => {
+                let status = if self.review_settings()?.handoff {
+                    Status::InReview
+                } else {
+                    Status::Done
+                };
+                self.apply_change(id, &IssueChange::SetStatus(status))?;
+                review
+                    .filter(|r| r.has_text())
+                    .map(|r| self.insert_note(id, &r.note_text(), &NoteKind::Note))
+                    .transpose()?
+            }
         };
-        self.apply_change(id, &IssueChange::SetStatus(status))?;
         tx.commit()?;
         Ok(Handoff {
             issue: self.get_issue(id)?,
             note: self.get_note(note)?,
+            review: review_note.map(|n| self.get_note(n)).transpose()?,
         })
+    }
+
+    /// Applies the user's review of an issue in review, made in diffeon
+    /// (`diffeon.rs`): approved, the issue is done; changes requested, it
+    /// goes back to `todo`; either way with the review as a review note
+    /// ([`DiffeonReview::note_text`]). Without a verdict, the issue stays
+    /// in review and the comments are added as a note; `None` when there
+    /// was nothing to add. When the user does it, the issue is also marked
+    /// reviewed, as with [`Db::approve_issues`].
+    pub fn apply_diffeon_review(
+        &self,
+        id: IssueId,
+        review: &DiffeonReview,
+    ) -> Result<Option<Handoff>> {
+        let tx = self.conn.unchecked_transaction()?;
+        let issue = self.get_issue(id)?;
+        anyhow::ensure!(
+            issue.status == Status::InReview,
+            "{id} isn't in review any more (it is {}): the review wasn't recorded",
+            issue.status
+        );
+        let note = match review.verdict() {
+            Some(verdict) => {
+                self.record_verdict(id, &review.note_text(), verdict, review_status(verdict))?
+            }
+            None if review.has_text() => {
+                self.insert_note(id, &review.note_text(), &NoteKind::Note)?
+            }
+            None => return Ok(None),
+        };
+        if self.actor.is_user() {
+            self.set_reviewed(id)?;
+        }
+        tx.commit()?;
+        Ok(Some(Handoff {
+            issue: self.get_issue(id)?,
+            note: self.get_note(note)?,
+            review: None,
+        }))
+    }
+
+    /// What to open in diffeon to review an issue in review again: its
+    /// latest receipt's range, in its repository, with its tour. Fails
+    /// when the issue isn't in review or the receipt has no range.
+    pub fn diffeon_target(&self, id: IssueId) -> Result<DiffeonTarget> {
+        let issue = self.get_issue(id)?;
+        anyhow::ensure!(
+            issue.status == Status::InReview,
+            "{id} isn't in review (it is {})",
+            issue.status
+        );
+        let notes = self.issue_notes(id)?;
+        let (_, receipt) = latest_receipt(&notes)
+            .ok_or_else(|| anyhow::anyhow!("{id} has no receipt to review"))?;
+        let (Some(range), Some(repo)) = (&receipt.range, receipt.repo_path()) else {
+            anyhow::bail!(
+                "{id}'s receipt has no revision range: there is nothing to open in diffeon"
+            );
+        };
+        Ok(DiffeonTarget {
+            repo,
+            range: range.clone(),
+            tour: receipt.tour.clone(),
+        })
+    }
+
+    /// Adds a review note and sets the status that goes with it. Call
+    /// inside a transaction.
+    fn record_verdict(
+        &self,
+        id: IssueId,
+        text: &str,
+        verdict: Verdict,
+        status: Status,
+    ) -> Result<crate::NoteId> {
+        let note = self.insert_note(id, text, &NoteKind::Review { verdict })?;
+        self.apply_change(id, &IssueChange::SetStatus(status))?;
+        Ok(note)
     }
 
     /// Approves issues in review, all or nothing: adds a review note
@@ -197,8 +373,7 @@ impl Db {
                     issue.status
                 );
             }
-            notes.push(self.insert_note(id, reason, &NoteKind::Review { verdict })?);
-            self.apply_change(id, &IssueChange::SetStatus(status))?;
+            notes.push(self.record_verdict(id, reason, verdict, status)?);
             if self.actor.is_user() {
                 self.set_reviewed(id)?;
             }
@@ -211,6 +386,7 @@ impl Db {
                 Ok(Handoff {
                     issue: self.get_issue(id)?,
                     note: self.get_note(note)?,
+                    review: None,
                 })
             })
             .collect()
@@ -220,6 +396,7 @@ impl Db {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::diffeon::DiffeonReview;
     use crate::{ActivityKind, Actor, IssueFilter, NewIssue};
 
     fn receipt() -> Receipt {
@@ -236,6 +413,7 @@ mod tests {
             ],
             commits: vec!["ee459b7".into()],
             files: vec!["src/note.rs".into()],
+            ..Default::default()
         }
     }
 
@@ -453,5 +631,182 @@ mod tests {
             .map(|i| i.id)
             .collect();
         assert_eq!(listed, [b, a]);
+    }
+
+    fn diffeon_review(json: &str) -> DiffeonReview {
+        DiffeonReview::parse(json).unwrap()
+    }
+
+    #[test]
+    fn a_receipt_keeps_its_tour_and_range() {
+        let mut db = Db::open_in_memory().unwrap();
+        let issue = db.create_issue(&NewIssue::new("x")).unwrap();
+        db.set_actor(Actor::parse("claude:x").unwrap());
+        let repo = std::env::temp_dir();
+        let tour = serde_json::json!({"version": 1, "title": "T", "notes": []});
+        let with_tour = Receipt {
+            tour: Some(tour.clone()),
+            range: Some(" abc..def ".into()),
+            repo: Some(repo.to_string_lossy().into_owned()),
+            ..Default::default()
+        };
+        let handoff = db.request_review(issue.id, "Done.", &with_tour).unwrap();
+        let NoteKind::Receipt(stored) = &handoff.note.kind else {
+            panic!("not a receipt");
+        };
+        assert_eq!(stored.tour.as_ref(), Some(&tour));
+        assert_eq!(stored.range.as_deref(), Some("abc..def"));
+        assert!(stored.has_range());
+        let target = db.diffeon_target(issue.id).unwrap();
+        assert_eq!(target.range, "abc..def");
+        assert_eq!(target.tour, Some(tour.clone()));
+        assert_eq!(
+            stored.repo_path().unwrap().canonicalize().unwrap(),
+            repo.canonicalize().unwrap()
+        );
+        assert!(handoff.review.is_none());
+        // Read back from the database, and in JSON.
+        let notes = db.issue_notes(issue.id).unwrap();
+        assert_eq!(latest_receipt(&notes).unwrap().1, stored);
+        let json = serde_json::to_value(&handoff).unwrap();
+        assert_eq!(json["note"]["tour"]["title"], "T");
+        assert!(json.get("review").is_none());
+        // Without them, the JSON is as before.
+        let plain = serde_json::to_value(Receipt::default()).unwrap();
+        assert_eq!(
+            plain,
+            serde_json::json!({"checks": [], "commits": [], "files": []})
+        );
+
+        // The latest receipt counts: without a range, nothing to open.
+        db.request_review(issue.id, "Again.", &Receipt::default())
+            .unwrap();
+        assert!(db.diffeon_target(issue.id).is_err());
+
+        // Refused: a tour that isn't a notes document, a range without its
+        // repository, an option as a range.
+        let bad = |receipt: Receipt| db.request_review(issue.id, "Again.", &receipt).is_err();
+        assert!(bad(Receipt {
+            tour: Some(serde_json::json!([1])),
+            ..Default::default()
+        }));
+        assert!(bad(Receipt {
+            range: Some("a..b".into()),
+            ..Default::default()
+        }));
+        assert!(bad(Receipt {
+            range: Some("--exec=x".into()),
+            repo: Some(repo.to_string_lossy().into_owned()),
+            ..Default::default()
+        }));
+    }
+
+    #[test]
+    fn a_live_diffeon_review_is_the_verdict() {
+        let mut db = Db::open_in_memory().unwrap();
+        db.set_actor(Actor::parse("claude:x").unwrap());
+        let new = |db: &Db| db.create_issue(&NewIssue::new("x")).unwrap().id;
+
+        // Commit & close: done at once, with one approval.
+        let approved = new(&db);
+        let handoff = db
+            .request_review_after(
+                approved,
+                "Done.",
+                &Receipt::default(),
+                Some(&diffeon_review(
+                    r#"{"version":1,"verdict":"approve","action":"commit"}"#,
+                )),
+            )
+            .unwrap();
+        assert_eq!(handoff.issue.status, Status::Done);
+        assert!(matches!(handoff.note.kind, NoteKind::Receipt(_)));
+        let review = handoff.review.unwrap();
+        assert_eq!(
+            review.kind,
+            NoteKind::Review {
+                verdict: Verdict::Approved
+            }
+        );
+        assert_eq!(review.text, "Approved in diffeon.");
+
+        // Changes requested: back to todo, the comments in the note.
+        let sent_back = new(&db);
+        let handoff = db
+            .request_review_after(
+                sent_back,
+                "Done.",
+                &Receipt::default(),
+                Some(&diffeon_review(
+                    r#"{"version":1,"verdict":"changes_requested","summary":"Rename it.",
+                        "comments":[{"file":"a.rs","side":"after","lines":{"start":1,"end":1},"body":"Here."}]}"#,
+                )),
+            )
+            .unwrap();
+        assert_eq!(handoff.issue.status, Status::Todo);
+        assert_eq!(
+            handoff.review.unwrap().text,
+            "Changes requested in diffeon.\n\nRename it.\n\n- a.rs:1:\n  Here."
+        );
+
+        // No verdict: handed off as usual, the comments kept.
+        let none = new(&db);
+        let handoff = db
+            .request_review_after(
+                none,
+                "Done.",
+                &Receipt::default(),
+                Some(&diffeon_review(
+                    r#"{"version":1,"verdict":"none","summary":"Fine."}"#,
+                )),
+            )
+            .unwrap();
+        assert_eq!(handoff.issue.status, Status::InReview);
+        let comments = handoff.review.unwrap();
+        assert_eq!(comments.kind, NoteKind::Note);
+        assert_eq!(comments.text, "Comments from diffeon.\n\nFine.");
+        let silent = new(&db);
+        let handoff = db
+            .request_review_after(
+                silent,
+                "Done.",
+                &Receipt::default(),
+                Some(&diffeon_review(r#"{"version":1,"verdict":"none"}"#)),
+            )
+            .unwrap();
+        assert_eq!(handoff.issue.status, Status::InReview);
+        assert!(handoff.review.is_none());
+    }
+
+    #[test]
+    fn a_review_from_solilog_answers_the_issue() {
+        let mut db = Db::open_in_memory().unwrap();
+        db.set_actor(Actor::parse("claude:x").unwrap());
+        let a = db.create_issue(&NewIssue::new("a")).unwrap().id;
+        let b = db.create_issue(&NewIssue::new("b")).unwrap().id;
+        for id in [a, b] {
+            db.request_review(id, "Done.", &Receipt::default()).unwrap();
+        }
+        db.set_actor(Actor::user());
+        let none = diffeon_review(r#"{"version":1,"verdict":"none"}"#);
+        assert!(db.apply_diffeon_review(a, &none).unwrap().is_none());
+        let comment = diffeon_review(r#"{"version":1,"verdict":"none","summary":"Hm."}"#);
+        let noted = db.apply_diffeon_review(a, &comment).unwrap().unwrap();
+        assert_eq!(noted.issue.status, Status::InReview);
+        assert_eq!(noted.note.kind, NoteKind::Note);
+        assert!(!noted.issue.unreviewed);
+
+        let approve = diffeon_review(r#"{"version":1,"verdict":"approve"}"#);
+        let done = db.apply_diffeon_review(a, &approve).unwrap().unwrap();
+        assert_eq!(done.issue.status, Status::Done);
+        assert!(!done.issue.unreviewed);
+        // Not in review any more: refused, nothing recorded.
+        assert!(db.apply_diffeon_review(a, &approve).is_err());
+        assert_eq!(db.issue_notes(a).unwrap().len(), 3);
+
+        let back = diffeon_review(r#"{"version":1,"verdict":"changes_requested"}"#);
+        let todo = db.apply_diffeon_review(b, &back).unwrap().unwrap();
+        assert_eq!(todo.issue.status, Status::Todo);
+        assert_eq!(todo.note.text, "Changes requested in diffeon.");
     }
 }

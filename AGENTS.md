@@ -216,6 +216,18 @@ writing SQL or validation in `crates/solilog`, move it to core.
   (`Db::mark_decisions_reviewed`; marking an issue reviewed confirms its
   own). On an issue, recording, replacing and withdrawing are activities.
   Deleting the owner deletes them; renaming carries them along.
+- **Diffeon tour**: a receipt (`review.rs`) can carry the diffeon notes
+  document the change was presented with (`tour`, kept as given), its
+  revision range and its repository (stored like a mapped path).
+  `diffeon.rs` is the whole bridge, one-way: Solilog reads only diffeon's
+  versioned JSON (the notes document, `diffeon wait --json`'s review),
+  never its internals, and diffeon knows nothing about Solilog. The tour
+  is shown as plain text (`tour_outline`); `Db::diffeon_target` plus
+  `DiffeonSession` open the range again, and the review's verdict is the
+  issue's (`Db::apply_diffeon_review`; an agent hands over a live one with
+  `Db::request_review_after`). Without diffeon (`find_diffeon`: `PATH`,
+  the usual install folders, `$SOLILOG_DIFFEON`), commands that would open
+  it fail and change nothing.
 - **View**: a named, saved `IssueFilter` (statuses, open only, labels (all
   must match), labels to exclude, projects (any may match) or no project).
   Renaming a label or project updates views; deleting one makes the views

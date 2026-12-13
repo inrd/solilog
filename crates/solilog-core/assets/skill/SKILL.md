@@ -61,6 +61,14 @@ This file covers the workflows. For commands and flags, run
    If the user turned off the review of finished work (`solilog settings`),
    `request-review` sets the issue `done` itself; the receipt is still kept.
    Never change settings yourself: they are the user's.
+7. If you presented the change with diffeon, hand its review over in the
+   same `request-review`, run from the repository: `--tour <notes.json>`
+   (your notes file), `--range <base>..<head>` (the commits, so the user
+   can open them in diffeon again later) and `--diffeon-review <file>`
+   (what `diffeon wait --json` printed). The user's verdict there is the
+   issue's: approved, it is `done`; changes requested, it goes back to
+   `todo` with their comments. Hand over only a review the user actually
+   sent, and still list your checks, commits and files.
 
 ## The codebase you are in
 

@@ -1,21 +1,27 @@
 //! The review handoff in the GUI: approving issues in review or sending
 //! them back (`issue::Approve`, `issue::SendBack`), declining issues
-//! awaiting triage (`issue::Decline`), and the panel an open issue in
-//! review shows above its description, with its latest receipt.
+//! awaiting triage (`issue::Decline`), reviewing the change again in
+//! diffeon (`issue::ReviewInDiffeon`, the verdict sent there is the
+//! issue's), and the panel an open issue in review shows above its
+//! description, with its latest receipt.
 
 use gpui::{
     Action, AnyElement, ClickEvent, Context, FocusHandle, FontWeight, Hsla, IntoElement,
     SharedString, Window, div, prelude::*, px,
 };
-use solilog_core::{IssueId, Receipt, Status, format_age, latest_receipt};
+use solilog_core::{
+    DiffeonReview, DiffeonSession, IssueId, Receipt, Status, Verdict, diffeon_missing,
+    find_diffeon, format_age, latest_receipt, tour_outline,
+};
 
 use super::super::{CreateAction, Page, Workspace};
 use super::IssueDetail;
-use crate::ui::actions::issue::{Approve, Decline, SendBack};
+use crate::ui::actions::issue::{Approve, Decline, ReviewInDiffeon, SendBack};
 use crate::ui::theme;
 use crate::ui::tooltip::truncated_text;
 
-/// The checks, commits and files of a receipt, one per line.
+/// The checks, commits and files of a receipt, one per line, then its
+/// range and its tour as plain text.
 pub(super) fn receipt_details(receipt: &Receipt, t: &theme::Theme) -> impl IntoElement + use<> {
     let line = |mark: &'static str, color: Hsla, text: &str| {
         div()
@@ -47,12 +53,70 @@ pub(super) fn receipt_details(receipt: &Receipt, t: &theme::Theme) -> impl IntoE
         .files
         .iter()
         .map(|f| line("file", t.colors.text_muted, f));
+    let range = receipt
+        .range
+        .iter()
+        .map(|r| line("range", t.colors.text_muted, r));
     div()
         .flex()
         .flex_col()
         .children(checks)
         .children(commits)
         .children(files)
+        .children(range)
+        .children(receipt.tour.as_ref().map(|tour| tour_text(tour, t)))
+}
+
+/// A tour as plain text, readable without diffeon: its title and
+/// description, then each stop's place, title and note.
+fn tour_text(tour: &serde_json::Value, t: &theme::Theme) -> impl IntoElement + use<> {
+    let tour = tour_outline(tour);
+    let small = |text: String, color: Hsla| {
+        div()
+            .text_size(px(12.))
+            .line_height(px(18.))
+            .text_color(color)
+            .child(SharedString::from(text))
+    };
+    let stops = tour.stops.into_iter().map(|stop| {
+        let place = match stop.title {
+            Some(title) => format!("{}  {title}", stop.anchor),
+            None => stop.anchor,
+        };
+        div()
+            .flex()
+            .flex_col()
+            .pl_2()
+            .child(small(place, t.colors.text_muted))
+            .children(stop.body.map(|body| small(body, t.colors.text)))
+    });
+    div()
+        .mt_1()
+        .flex()
+        .flex_col()
+        .gap_1()
+        .child(
+            div()
+                .flex()
+                .gap_2()
+                .text_size(px(12.))
+                .line_height(px(18.))
+                .child(
+                    div()
+                        .flex_none()
+                        .w(px(44.))
+                        .text_color(t.colors.review)
+                        .child("tour"),
+                )
+                .children(tour.title.map(|title| {
+                    div()
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(t.colors.text)
+                        .child(SharedString::from(title))
+                })),
+        )
+        .children(tour.description.map(|d| small(d, t.colors.text)))
+        .children(stops)
 }
 
 /// A small button in a panel above the description; `primary` is outlined
@@ -195,6 +259,85 @@ impl Workspace {
         }
     }
 
+    /// Opens the issue's change in diffeon, in the background, and records
+    /// the verdict when the review is sent.
+    pub(in crate::ui::workspace) fn on_review_in_diffeon(
+        &mut self,
+        _: &ReviewInDiffeon,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let ids = self.target_issues_in_review(cx);
+        let id = match ids.as_slice() {
+            [] => return,
+            [id] => *id,
+            _ => {
+                self.footer.error = Some("Review one issue at a time in diffeon".into());
+                return cx.notify();
+            }
+        };
+        let Some(target) = self.report(self.db.diffeon_target(id), cx) else {
+            return;
+        };
+        let Some(diffeon) = find_diffeon() else {
+            self.report(Err::<(), _>(diffeon_missing()), cx);
+            return;
+        };
+        self.footer.notice = Some(format!("Opening {id} in diffeon…"));
+        cx.notify();
+        let started = cx.background_executor().spawn(async move {
+            DiffeonSession::start(&diffeon, &target.repo, &target.range, target.tour.as_ref())
+        });
+        cx.spawn(async move |this, cx| {
+            let session = started.await;
+            let Ok(Some(session)) = this.update(cx, |this, cx| {
+                let session = this.report(session, cx)?;
+                this.footer.notice = Some(format!("Reviewing {id} in diffeon: {}", session.url));
+                cx.notify();
+                Some(session)
+            }) else {
+                return;
+            };
+            // Blocks until the review is sent; the server stops after.
+            let review = cx
+                .background_executor()
+                .spawn(async move { session.wait() })
+                .await;
+            this.update(cx, |this, cx| this.record_diffeon_review(id, review, cx))
+                .ok();
+        })
+        .detach();
+    }
+
+    /// Applies a review sent from diffeon to the issue and says so.
+    fn record_diffeon_review(
+        &mut self,
+        id: IssueId,
+        review: anyhow::Result<Option<DiffeonReview>>,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(review) = self.report(review, cx) else {
+            return;
+        };
+        let Some(review) = review else {
+            self.footer.notice = Some(format!(
+                "{id}'s diffeon review was closed without a verdict"
+            ));
+            return cx.notify();
+        };
+        let Some(handoff) = self.report(self.db.apply_diffeon_review(id, &review), cx) else {
+            return;
+        };
+        self.reload(cx);
+        self.footer.notice = Some(match (review.verdict(), handoff) {
+            (Some(Verdict::Approved), _) => format!("Approved {id} in diffeon"),
+            (Some(_), _) => format!("Sent {id} back from diffeon"),
+            (None, Some(_)) => format!("Added the diffeon comments to {id}"),
+            (None, None) => format!("{id}'s diffeon review had no verdict or comments"),
+        });
+        cx.notify();
+    }
+
     pub(in crate::ui::workspace) fn on_decline(
         &mut self,
         _: &Decline,
@@ -302,6 +445,16 @@ impl Workspace {
                     .child("Ready for review"),
             )
             .child(div().flex_1())
+            .when(receipt.is_some_and(|(_, r)| r.has_range()), |s| {
+                s.child(button(
+                    "review-diffeon",
+                    "Review in diffeon",
+                    false,
+                    focus,
+                    t,
+                    Box::new(ReviewInDiffeon),
+                ))
+            })
             .child(button(
                 "review-send-back",
                 "Send back…",

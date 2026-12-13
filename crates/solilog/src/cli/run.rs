@@ -7,8 +7,9 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context as _, Result};
 use serde_json::json;
 use solilog_core::{
-    ActivityQuery, Actor, BackupReason, Check, Db, IssueChange, IssueEdit, IssueFilter, NewIssue,
-    NewLink, NewProject, Placement, ProjectUpdate, Receipt, SearchQuery, SkillEnv,
+    ActivityQuery, Actor, BackupReason, Check, Db, DiffeonReview, DiffeonSession, IssueChange,
+    IssueEdit, IssueFilter, NewIssue, NewLink, NewProject, Placement, ProjectUpdate, Receipt,
+    SearchQuery, SkillEnv, diffeon_missing, find_diffeon,
 };
 
 use super::args::{
@@ -238,7 +239,26 @@ fn issue(out: &Output, db: &Db, cmd: IssueCommand) -> Result<()> {
             failed,
             commits,
             files,
+            tour,
+            range,
+            diffeon_review,
         } => {
+            check_one_stdin(
+                [Some(&summary), tour.as_ref(), diffeon_review.as_ref()]
+                    .into_iter()
+                    .flatten(),
+            )?;
+            let tour = tour.map(|t| read_json_arg(t, "the tour")).transpose()?;
+            let review = diffeon_review
+                .map(|r| {
+                    let text = read_file_arg(r, "the diffeon review")?;
+                    DiffeonReview::parse(&text)
+                })
+                .transpose()?;
+            let repo = match &range {
+                Some(_) => Some(current_dir()?.to_string_lossy().into_owned()),
+                None => None,
+            };
             let check = |passed| move |command| Check { command, passed };
             let receipt = Receipt {
                 checks: passed
@@ -248,9 +268,29 @@ fn issue(out: &Output, db: &Db, cmd: IssueCommand) -> Result<()> {
                     .collect(),
                 commits,
                 files,
+                tour,
+                range,
+                repo,
             };
             let summary = read_arg(summary, "summary")?;
-            out.handoff(&db.request_review(id, &summary, &receipt)?)
+            out.handoff(&db.request_review_after(id, &summary, &receipt, review.as_ref())?)
+        }
+        IssueCommand::ReviewInDiffeon { id } => {
+            let target = db.diffeon_target(id)?;
+            let diffeon = find_diffeon().ok_or_else(diffeon_missing)?;
+            let session =
+                DiffeonSession::start(&diffeon, &target.repo, &target.range, target.tour.as_ref())?;
+            eprintln!("Reviewing {id} in diffeon: {}", session.url);
+            match session.wait()? {
+                Some(review) => match db.apply_diffeon_review(id, &review)? {
+                    Some(handoff) => out.handoff(&handoff),
+                    None => out.issue(&db.get_issue(id)?),
+                },
+                None => {
+                    eprintln!("The review was closed without being sent: nothing recorded");
+                    out.issue(&db.get_issue(id)?)
+                }
+            }
         }
         IssueCommand::Approve { ids, message } => {
             let message = message
@@ -600,6 +640,20 @@ fn read_arg(value: String, what: &str) -> Result<String> {
         .read_to_string(&mut buf)
         .with_context(|| format!("reading {what} from stdin"))?;
     Ok(buf)
+}
+
+/// A file's text, or stdin's for `-`.
+fn read_file_arg(value: String, what: &str) -> Result<String> {
+    if value == "-" {
+        return read_arg(value, what);
+    }
+    std::fs::read_to_string(&value).with_context(|| format!("reading {what} from {value}"))
+}
+
+/// A JSON file (or stdin for `-`).
+fn read_json_arg(value: String, what: &str) -> Result<serde_json::Value> {
+    let text = read_file_arg(value, what)?;
+    serde_json::from_str(&text).with_context(|| format!("{what} isn't valid JSON"))
 }
 
 /// Stdin can be read only once: at most one argument may be `-`.

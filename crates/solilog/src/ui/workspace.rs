@@ -2268,6 +2268,7 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::on_mark_reviewed))
             .on_action(cx.listener(Self::on_mark_all_reviewed))
             .on_action(cx.listener(Self::on_approve))
+            .on_action(cx.listener(Self::on_review_in_diffeon))
             .on_action(cx.listener(Self::on_send_back))
             .on_action(cx.listener(Self::on_decline))
             .on_action(cx.listener(Self::on_clear_filter))

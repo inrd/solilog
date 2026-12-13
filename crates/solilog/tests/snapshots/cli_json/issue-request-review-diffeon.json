@@ -1,0 +1,79 @@
+{
+  "command": "solilog issue request-review SOL-4 -m Faded. --tour tour.json --range abc1234..def5678 --diffeon-review review.json --json",
+  "output": {
+    "issue": {
+      "id": "SOL-4",
+      "title": "Fade the tail",
+      "description": "",
+      "status": "todo",
+      "created_at": "<time>",
+      "archived": false,
+      "labels": [],
+      "projects": [],
+      "checklist": [],
+      "attachments": [],
+      "links": [],
+      "depends_on": [],
+      "dependents": [],
+      "waiting_on": [],
+      "created_by": "claude:contract-test",
+      "title_by": "claude:contract-test",
+      "description_by": "claude:contract-test",
+      "updated_by": "claude:contract-test",
+      "updated_at": "<time>",
+      "reviewed_at": null,
+      "unreviewed": true,
+      "unreviewed_actors": [
+        "claude:contract-test"
+      ],
+      "awaiting_triage": true,
+      "text_version": "e9af0049be60837a"
+    },
+    "note": {
+      "id": 5,
+      "issue_id": "SOL-4",
+      "text": "Faded.",
+      "kind": "receipt",
+      "checks": [],
+      "commits": [],
+      "files": [],
+      "tour": {
+        "version": 1,
+        "title": "Fade the tail",
+        "description": "A short fade.",
+        "notes": [
+          {
+            "id": "fade",
+            "file": "src/tail.rs",
+            "lines": {
+              "start": 3,
+              "end": 9
+            },
+            "title": "The fade",
+            "body": "Linear, 20 ms."
+          }
+        ],
+        "tour": [
+          "fade",
+          {
+            "file": "src/mix.rs",
+            "op": "op-1"
+          }
+        ]
+      },
+      "range": "abc1234..def5678",
+      "repo": "<tmp>/code",
+      "author": "claude:contract-test",
+      "created_at": "<time>"
+    },
+    "review": {
+      "id": 6,
+      "issue_id": "SOL-4",
+      "text": "Changes requested in diffeon.\n\nMake it 50 ms.\n\n- src/tail.rs:4 (on note fade):\n  Too short.",
+      "kind": "review",
+      "verdict": "changes_requested",
+      "author": "claude:contract-test",
+      "created_at": "<time>"
+    }
+  }
+}

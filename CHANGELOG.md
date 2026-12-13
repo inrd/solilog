@@ -6,6 +6,19 @@ the scheme in AGENTS.md ("Versions and releases").
 
 ## [Unreleased]
 
+### Added
+
+- Works with [diffeon](https://github.com/inrd/diffeon), when it is
+  installed. An agent that presented its change in diffeon hands the tour
+  and the commits over with `request-review` (`--tour`, `--range`): the
+  tour is shown with the receipt, as plain text, and "Review in diffeon"
+  (in the review panel, or `solilog issue review-in-diffeon`) opens the
+  change again with it.
+- One verdict for both: approving in diffeon marks the issue done, and
+  requesting changes sends it back to Todo with your comments in its
+  notes, whether the review was opened from the issue or by the agent
+  (`request-review --diffeon-review`). No second approval in Solilog.
+
 ## [0.2.9] - 2026-12-09
 
 ### Added

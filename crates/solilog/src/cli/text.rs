@@ -11,7 +11,7 @@ use solilog_core::{
     DecisionState, Handoff, Issue, IssueContext, IssueId, IssueSummary, Label, Link, MappedPath,
     Note, NoteKind, PathMapping, Project, ProjectSummary, Restored, Revision, SKILL_NAME,
     SKILL_VERSION, SearchField, SearchHit, Setting, Settings, SkillChange, SkillState, SkillStatus,
-    Status, Verdict, View, format_age, format_size, format_utc,
+    Status, TourOutline, Verdict, View, format_age, format_size, format_utc, tour_outline,
 };
 
 pub struct Output {
@@ -607,6 +607,12 @@ fn note_text(note: &Note) -> String {
         }
         lines.extend(receipt.commits.iter().map(|c| format!("commit  {c}")));
         lines.extend(receipt.files.iter().map(|f| format!("file  {f}")));
+        if let Some(range) = &receipt.range {
+            lines.push(format!("range  {range}"));
+        }
+        if let Some(tour) = &receipt.tour {
+            lines.extend(tour_lines(&tour_outline(tour)));
+        }
     }
     for line in &lines {
         text.push('\n');
@@ -618,13 +624,52 @@ fn note_text(note: &Note) -> String {
     text
 }
 
-/// The issue's line, then the note the review step added.
+/// A receipt's tour, as plain text: its title and description, then each
+/// stop's place, title and note.
+fn tour_lines(tour: &TourOutline) -> Vec<String> {
+    let mut lines = vec![match &tour.title {
+        Some(title) => format!("tour  {title}"),
+        None => "tour".to_owned(),
+    }];
+    let indented = |text: &str| {
+        text.lines()
+            .map(|l| {
+                if l.is_empty() {
+                    String::new()
+                } else {
+                    format!("  {l}")
+                }
+            })
+            .collect::<Vec<_>>()
+    };
+    if let Some(description) = &tour.description {
+        lines.extend(indented(description));
+    }
+    for stop in &tour.stops {
+        lines.push(match &stop.title {
+            Some(title) => format!("- {}  {title}", stop.anchor),
+            None => format!("- {}", stop.anchor),
+        });
+        if let Some(body) = &stop.body {
+            lines.extend(indented(body));
+        }
+    }
+    lines
+}
+
+/// The issue's line, then the note the review step added (and the review
+/// handed over with it).
 fn handoff_text(handoff: &Handoff) -> String {
-    format!(
+    let mut text = format!(
         "{}\n{}",
         issue_line(&handoff.issue),
         note_text(&handoff.note)
-    )
+    );
+    if let Some(review) = &handoff.review {
+        text.push_str("\n\n");
+        text.push_str(&note_text(review));
+    }
+    text
 }
 
 /// Notes, a blank line apart.

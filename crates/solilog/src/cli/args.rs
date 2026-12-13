@@ -504,6 +504,14 @@ pub enum IssueCommand {
     /// rather than leaving them out. Handing off again adds a new receipt;
     /// earlier ones stay.
     ///
+    /// When you presented the change with diffeon, also pass its notes file
+    /// (`--tour`), the commits it is in (`--range`, run from the
+    /// repository) and the review the user sent there (`--diffeon-review`):
+    /// the tour is kept with the issue, the user can review the range again
+    /// in diffeon from the issue, and their verdict in diffeon is the
+    /// issue's (approved: `done`; changes requested: back to `todo`, with
+    /// their comments in the review note), so they don't approve twice.
+    ///
     /// Example: `solilog issue request-review SOL-12 -m "Parser fixed; the
     /// old syntax still works." --pass "cargo test" --fail "cargo clippy: 1
     /// lint in tests" --commit 3f2a9c1 --file src/parser.rs`
@@ -524,7 +532,37 @@ pub enum IssueCommand {
         /// A file changed (repeatable).
         #[arg(long = "file", value_name = "PATH")]
         files: Vec<String>,
+        /// The diffeon notes file (title, description, notes, tour) the
+        /// change was presented with, kept with the receipt and shown in the
+        /// issue; `-` reads it from stdin.
+        #[arg(long, value_name = "NOTES.JSON")]
+        tour: Option<String>,
+        /// The git revision range the change is in (`main..HEAD`,
+        /// `3f2a9c1^..3f2a9c1`), so it can be reviewed again in diffeon
+        /// later; the repository is the current directory. Commit first:
+        /// uncommitted work can't be shown again.
+        #[arg(long, value_name = "RANGE")]
+        range: Option<String>,
+        /// The review the user sent in diffeon: what `diffeon wait --json`
+        /// printed, as a file (`-` reads it from stdin). Its verdict is the
+        /// issue's: approved sets it `done`, changes requested sends it back
+        /// to `todo`; no verdict hands it off as usual. Pass only a review
+        /// the user actually sent.
+        #[arg(long, value_name = "REVIEW.JSON")]
+        diffeon_review: Option<String>,
     },
+    /// Review an issue in review again in diffeon, and record the user's
+    /// verdict: opens its latest receipt's change (`--range`, with its
+    /// `--tour`) in the browser and waits until the user sends a review.
+    /// Approved, the issue is `done`; changes requested, it goes back to
+    /// `todo`, with the comments in the review note; without a verdict, the
+    /// comments are added as a note. Prints the issue with that note (only
+    /// the issue when the review was closed without one). Meant for the
+    /// user. Fails, opening nothing, when diffeon isn't installed (looked
+    /// for on the PATH, in ~/.local/bin, /opt/homebrew/bin and
+    /// /usr/local/bin, or set `SOLILOG_DIFFEON`) or the receipt has no
+    /// range.
+    ReviewInDiffeon { id: IssueId },
     /// Approve issues in review (`in_review`): set them done and print them
     /// with the review note added. All or nothing. Meant for the user: an
     /// agent should only record an approval the user gave it.

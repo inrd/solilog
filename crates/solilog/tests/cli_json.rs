@@ -530,6 +530,67 @@ fn json_output_matches_snapshots() {
     cli.check("issue-list-archived", &["issue", "list", "--archived"]);
     cli.check("issue-delete", &["issue", "delete", &issue]);
 
+    // A change presented with diffeon: its tour and range are kept, and
+    // the user's verdict there is the issue's.
+    let toured = cli.check("issue-create-toured", &["issue", "create", "Fade the tail"]);
+    let toured = id(&toured);
+    std::fs::write(
+        cli.dir.join("code/tour.json"),
+        r#"{"version": 1, "title": "Fade the tail", "description": "A short fade.",
+            "notes": [{"id": "fade", "file": "src/tail.rs", "lines": {"start": 3, "end": 9},
+                       "title": "The fade", "body": "Linear, 20 ms."}],
+            "tour": ["fade", {"file": "src/mix.rs", "op": "op-1"}]}"#,
+    )
+    .unwrap();
+    std::fs::write(
+        cli.dir.join("code/review.json"),
+        r#"{"version": 1, "session": "s1", "source": {"before": "a", "after": "b"},
+            "sentAt": "2026-12-13T10:00:00.000Z", "verdict": "changes_requested",
+            "summary": "Make it 50 ms.",
+            "comments": [{"file": "src/tail.rs", "side": "after", "lines": {"start": 4, "end": 4},
+                          "body": "Too short.", "note": "fade"}]}"#,
+    )
+    .unwrap();
+    cli.check(
+        "issue-request-review-diffeon",
+        &[
+            "issue",
+            "request-review",
+            &toured,
+            "-m",
+            "Faded.",
+            "--tour",
+            "tour.json",
+            "--range",
+            "abc1234..def5678",
+            "--diffeon-review",
+            "review.json",
+        ],
+    );
+    // Without diffeon, reviewing it there opens nothing and changes nothing.
+    cli.json(&[
+        "issue",
+        "request-review",
+        &toured,
+        "-m",
+        "50 ms now.",
+        "--range",
+        "abc1234..fed8765",
+    ]);
+    let output = cli
+        .command(&["issue", "review-in-diffeon", &toured, "--json"])
+        .env("SOLILOG_DIFFEON", cli.dir.join("no-diffeon"))
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(1));
+    let error: Value = serde_json::from_slice(&output.stderr).expect("JSON error on stderr");
+    assert!(
+        error["error"]
+            .as_str()
+            .is_some_and(|m| m.contains("diffeon isn't installed"))
+    );
+    assert_eq!(cli.json(&["issue", "show", &toured])["status"], "in_review");
+
     cli.snapshots.finish();
 }
 

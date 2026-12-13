@@ -281,6 +281,7 @@ fn check_review(db: &Db) {
                     checks: vec![check("make test", true), check("make lint", false)],
                     commits: vec!["abc1234".into()],
                     files: vec!["footer.html".into()],
+                    ..Default::default()
                 })
             ),
             (
