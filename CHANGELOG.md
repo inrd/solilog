@@ -6,6 +6,8 @@ the scheme in AGENTS.md ("Versions and releases").
 
 ## [Unreleased]
 
+## [0.2.10] - 2026-12-13
+
 ### Added
 
 - Works with [diffeon](https://github.com/inrd/diffeon), when it is
