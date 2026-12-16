@@ -6,6 +6,8 @@ the scheme in AGENTS.md ("Versions and releases").
 
 ## [Unreleased]
 
+## [0.2.11] - 2026-12-16
+
 ### Added
 
 - `solilog issue order` puts several issues in the order given at once.
