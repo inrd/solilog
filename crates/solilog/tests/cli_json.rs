@@ -342,6 +342,7 @@ fn json_output_matches_snapshots() {
         ],
     );
     cli.check("issue-set-status", &["issue", "set-status", &issue, "todo"]);
+    cli.check("issue-order", &["issue", "order", &dep, &issue]);
     cli.check(
         "issue-add-label",
         &["issue", "add-label", &issue, "release"],

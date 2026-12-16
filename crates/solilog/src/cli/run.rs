@@ -320,6 +320,7 @@ fn issue(out: &Output, db: &Db, cmd: IssueCommand) -> Result<()> {
         IssueCommand::Move { id, before, after } => {
             out.issue(&db.move_issue(id, &Placement::from_options(before, after)?)?)
         }
+        IssueCommand::Order { ids } => out.issues(&db.order_issues(&ids)?),
         IssueCommand::Archive { id } => out.issue(&db.set_archived(id, true)?),
         IssueCommand::Unarchive { id } => out.issue(&db.set_archived(id, false)?),
         IssueCommand::Delete { id } => out.issue(&db.delete_issue(id)?),

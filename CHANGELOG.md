@@ -6,6 +6,13 @@ the scheme in AGENTS.md ("Versions and releases").
 
 ## [Unreleased]
 
+### Added
+
+- `solilog issue order` puts several issues in the order given at once.
+  Agents now order the issues they file together (setting up a project,
+  splitting work), most pressing first, instead of leaving them in reverse
+  creation order.
+
 ## [0.2.10] - 2026-12-13
 
 ### Added

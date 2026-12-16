@@ -629,6 +629,17 @@ pub enum IssueCommand {
         #[arg(long, value_name = "ID", group = "placement")]
         after: Option<IssueId>,
     },
+    /// Put several issues in the order given, the first given first, and
+    /// print them in that order. They trade the places they hold in the
+    /// order (see `issue move`); other issues don't move. New issues go
+    /// first, so a batch created one by one lists last-created first: after
+    /// filing related issues, order them, most pressing first.
+    ///
+    /// Example: `solilog issue order SOL-14 SOL-12 SOL-13`.
+    Order {
+        #[arg(required = true, num_args = 2..)]
+        ids: Vec<IssueId>,
+    },
     /// Archive an issue and print it. Archived issues keep their status,
     /// labels and projects, but are left out of listings, views and counts.
     Archive { id: IssueId },

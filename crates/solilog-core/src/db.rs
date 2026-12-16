@@ -914,6 +914,33 @@ impl Db {
         self.get_issue(id)
     }
 
+    /// Puts issues in the order given (the first given goes first), for
+    /// ordering a batch at once. They trade the places they hold in the
+    /// user-defined order; other issues don't move. Issues with different
+    /// statuses are listed apart, each status in this order. Returns the
+    /// issues, in that order.
+    pub fn order_issues(&self, ids: &[IssueId]) -> Result<Vec<Issue>> {
+        for (i, &id) in ids.iter().enumerate() {
+            anyhow::ensure!(!ids[..i].contains(&id), "{id} is given twice");
+            self.get_issue(id)?;
+        }
+        let tx = self.conn.unchecked_transaction()?;
+        let mut order: Vec<i64> = self
+            .conn
+            .prepare_cached("SELECT id FROM issues ORDER BY position, id DESC")?
+            .query_map([], |row| row.get(0))?
+            .collect::<rusqlite::Result<_>>()?;
+        let mut wanted = ids.iter().map(|id| id.0);
+        for row in &mut order {
+            if ids.iter().any(|id| id.0 == *row) {
+                *row = wanted.next().context("issue vanished while ordering")?;
+            }
+        }
+        self.renumber(Ordered::Issues, &order)?;
+        tx.commit()?;
+        ids.iter().map(|&id| self.get_issue(id)).collect()
+    }
+
     /// Archives an issue (or unarchives it): archived issues are left out of
     /// listings, views and counts, but keep everything else. Returns the issue.
     pub fn set_archived(&self, id: IssueId, archived: bool) -> Result<Issue> {
@@ -1121,6 +1148,37 @@ mod tests {
         // Setting the status an issue already has doesn't move it.
         db.set_status(c, Status::InProgress).unwrap();
         assert_eq!(titles(&db, &all), ["b", "a", "c"]);
+    }
+
+    #[test]
+    fn order_issues() {
+        let db = Db::open_in_memory().unwrap();
+        let all = IssueFilter::default();
+        let id = |title: &str| db.create_issue(&NewIssue::new(title)).unwrap().id;
+        let (a, b, c, d) = (id("a"), id("b"), id("c"), id("d"));
+        // A batch created in order lists last first…
+        assert_eq!(titles(&db, &all), ["d", "c", "b", "a"]);
+        // …until it is ordered.
+        let ordered = db.order_issues(&[a, b, c, d]).unwrap();
+        assert_eq!(
+            ordered.iter().map(|i| i.id).collect::<Vec<_>>(),
+            [a, b, c, d]
+        );
+        assert_eq!(titles(&db, &all), ["a", "b", "c", "d"]);
+
+        // The issues trade places; others (b) stay put. Across statuses,
+        // each status keeps the order given.
+        db.set_status(c, Status::InProgress).unwrap();
+        db.order_issues(&[d, c, a]).unwrap();
+        let todo = IssueFilter {
+            statuses: vec![Status::Todo],
+            ..Default::default()
+        };
+        assert_eq!(titles(&db, &todo), ["d", "b", "a"]);
+
+        assert!(db.order_issues(&[a, a]).is_err());
+        assert!(db.order_issues(&[a, IssueId(999)]).is_err());
+        assert_eq!(titles(&db, &todo), ["d", "b", "a"]);
     }
 
     #[test]

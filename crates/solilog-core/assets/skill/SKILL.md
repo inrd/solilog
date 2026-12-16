@@ -142,6 +142,11 @@ them yourself (`decision review` is for the user).
   Unidentified CLI writes are recorded as `cli` and flagged for review.
 - New issue: `solilog issue create "Title" -d - -l <label> -i "<item>"`
   (`-` reads text from stdin). Every write prints the resulting issue.
+- After filing several related issues (setting up a project, splitting
+  work), order them yourself, most pressing first (what unblocks the rest,
+  then by importance): `solilog issue order SOL-14 SOL-12 SOL-13`. New
+  issues go first, so a batch created one by one otherwise lists in
+  reverse. Don't wait to be asked.
 - Several changes to one issue go in one `solilog issue edit` (text,
   `--status`, labels, projects, dependencies; all or nothing) rather than
   one command each.
