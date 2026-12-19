@@ -6,6 +6,8 @@ the scheme in AGENTS.md ("Versions and releases").
 
 ## [Unreleased]
 
+## [0.2.13] - 2026-12-19
+
 ### Added
 
 - `solilog decision list` without an issue, label or project lists every
