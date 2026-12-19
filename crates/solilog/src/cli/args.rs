@@ -122,7 +122,8 @@ pub enum Command {
     /// "label", "name": …}` or `{"kind": "project", "name": …}`), `text`,
     /// `author`, `created_at`, `state` (`in_force`, `superseded`,
     /// `withdrawn`), `replaces`, `replaced_by`, `ended_at`, `ended_by`,
-    /// `reviewed`.
+    /// `reviewed`, `owner_closed` (the issue or project it is recorded on
+    /// is closed or archived).
     #[command(subcommand, visible_alias = "d")]
     Decision(DecisionCommand),
     /// Search issues' titles, descriptions, checklist items and notes, best
@@ -859,19 +860,28 @@ pub enum DecisionCommand {
         /// The decision; `-` reads it from stdin.
         text: String,
     },
-    /// List the decisions recorded on an issue, label or project, oldest
-    /// first: those in force, unless `--all`.
-    #[command(visible_alias = "ls")]
+    /// List the decisions in force: every one, or those recorded on one
+    /// issue, label or project.
+    ///
+    /// Without `--issue`, `--label`, `--project` or `--here`, lists the
+    /// decisions of every label, then project, then issue, each with what
+    /// it is recorded on (`owner`). Use it to go through them all and find
+    /// stale ones to replace or withdraw. Those on a closed or archived
+    /// issue or project come last, marked `owner closed` (`owner_closed` in
+    /// the JSON): still in force, but they rarely matter. Each owner's
+    /// decisions are listed oldest first.
+    #[command(visible_alias = "ls", mut_group("DecisionOwnerArgs", |g| g.required(false)))]
     List {
         #[command(flatten)]
-        owner: DecisionOwnerArgs,
+        owner: Option<DecisionOwnerArgs>,
         /// Also superseded and withdrawn decisions.
         #[arg(long, short, conflicts_with = "inherited")]
         all: bool,
         /// Every decision in force that applies, not only those recorded
         /// there: for an issue, its projects' and labels' too; for a label,
-        /// its ancestors' (as in `issue context` and `where`).
-        #[arg(long)]
+        /// its ancestors' (as in `issue context` and `where`). Needs one
+        /// of them.
+        #[arg(long, requires = "DecisionOwnerArgs")]
         inherited: bool,
     },
     /// Show one decision.

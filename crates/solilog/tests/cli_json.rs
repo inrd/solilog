@@ -432,6 +432,7 @@ fn json_output_matches_snapshots() {
         "decision-list",
         &["decision", "list", "--label", "acme", "--all"],
     );
+    cli.check("decision-list-everywhere", &["decision", "list"]);
     cli.check("decision-unreviewed", &["decision", "unreviewed"]);
     cli.check(
         "issue-request-review",

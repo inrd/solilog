@@ -685,7 +685,8 @@ struct WhereResult<'a> {
     decisions: &'a [Decision],
 }
 
-/// Id, owner, age, author, state and review, then the text, indented.
+/// Id, owner, age, author, state, review and whether the owner is closed,
+/// then the text, indented.
 fn decision_text(decision: &Decision) -> String {
     let mut text = format!(
         "{:<4} {:<20} {:<12} {}",
@@ -704,6 +705,9 @@ fn decision_text(decision: &Decision) -> String {
     }
     if !decision.reviewed {
         text.push_str("  unreviewed");
+    }
+    if decision.owner_closed {
+        text.push_str("  owner closed");
     }
     for line in decision.text.lines() {
         text.push('\n');

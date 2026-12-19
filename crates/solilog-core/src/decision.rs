@@ -19,6 +19,7 @@
 //! an activity, so it marks the issue unreviewed like any agent write, and
 //! marking the issue reviewed confirms its decisions.
 
+use std::collections::HashMap;
 use std::fmt;
 use std::str::FromStr;
 
@@ -29,9 +30,10 @@ use serde::{Deserialize, Serialize};
 
 use crate::Db;
 use crate::activity::{ActivityKind, Actor};
-use crate::issue::{IssueId, normalize_description};
+use crate::issue::{IssueId, Status, normalize_description};
 use crate::label::LABEL_SEPARATOR;
 use crate::note::note_excerpt;
+use crate::project::ProjectStatus;
 
 /// Identifies a decision, across all owners. Displayed as a plain number;
 /// parsed from `12` or `#12`.
@@ -165,6 +167,10 @@ pub struct Decision {
     pub ended_by: Option<Actor>,
     /// `false` while an agent's decision (or withdrawal) awaits the user.
     pub reviewed: bool,
+    /// Whether what it is recorded on is finished: an issue that is done,
+    /// cancelled or archived, or a project that is done or archived. Such a
+    /// decision can still be in force. Always `false` on a label.
+    pub owner_closed: bool,
 }
 
 impl Decision {
@@ -189,8 +195,10 @@ fn label_ancestors(name: &str) -> impl Iterator<Item = &str> {
 
 const DECISION_SELECT: &str = "SELECT d.id, d.issue_id, l.name, p.name, d.text, d.author,
         d.created_at, d.ended_at, d.ended_by, d.replaced_by, d.reviewed_at IS NOT NULL,
-        (SELECT o.id FROM decisions o WHERE o.replaced_by = d.id)
+        (SELECT o.id FROM decisions o WHERE o.replaced_by = d.id),
+        i.status, i.archived, p.status
     FROM decisions d
+    LEFT JOIN issues i ON i.id = d.issue_id
     LEFT JOIN labels l ON l.id = d.label_id
     LEFT JOIN projects p ON p.id = d.project_id";
 
@@ -210,6 +218,12 @@ fn decision_from_row(row: &Row) -> rusqlite::Result<Decision> {
             ));
         }
     };
+    let issue_status: Option<Status> = row.get(12)?;
+    let issue_archived: Option<bool> = row.get(13)?;
+    let project_status: Option<ProjectStatus> = row.get(14)?;
+    let owner_closed = issue_status.is_some_and(Status::is_closed)
+        || issue_archived == Some(true)
+        || project_status.is_some_and(ProjectStatus::is_closed);
     let ended_at: Option<i64> = row.get(7)?;
     let replaced_by: Option<DecisionId> = row.get(9)?;
     let state = match (ended_at, replaced_by) {
@@ -229,6 +243,7 @@ fn decision_from_row(row: &Row) -> rusqlite::Result<Decision> {
         ended_at,
         ended_by: row.get(8)?,
         reviewed: row.get(10)?,
+        owner_closed,
     })
 }
 
@@ -376,6 +391,39 @@ impl Db {
         ended.sort_by_key(|d| d.id);
         out.extend(ended);
         Ok(out)
+    }
+
+    /// Every decision on any label, project or issue: those in force, or
+    /// all of them with `include_ended`. Labels' first, then projects' (both
+    /// in their listing order), then issues' by id, each owner's oldest
+    /// first; those on closed owners (`Decision::owner_closed`) go last, in
+    /// the same order.
+    pub fn all_decisions(&self, include_ended: bool) -> Result<Vec<Decision>> {
+        let ended = if include_ended {
+            ""
+        } else {
+            " WHERE d.ended_at IS NULL"
+        };
+        let mut decisions: Vec<Decision> = self
+            .conn
+            .prepare_cached(&format!("{DECISION_SELECT}{ended} ORDER BY d.id"))?
+            .query_map([], decision_from_row)?
+            .collect::<rusqlite::Result<_>>()?;
+        let labels = self.list_labels()?;
+        let projects = self.list_projects(true)?;
+        let labels: HashMap<&str, i64> = labels.iter().map(|l| l.name.as_str()).zip(0..).collect();
+        let projects: HashMap<&str, i64> =
+            projects.iter().map(|p| p.name.as_str()).zip(0..).collect();
+        // A stable sort: each owner's decisions stay oldest first.
+        decisions.sort_by_key(|d| {
+            let (kind, rank) = match &d.owner {
+                DecisionOwner::Label { name } => (0, labels.get(name.as_str()).copied()),
+                DecisionOwner::Project { name } => (1, projects.get(name.as_str()).copied()),
+                DecisionOwner::Issue { id } => (2, Some(id.0)),
+            };
+            (d.owner_closed, kind, rank)
+        });
+        Ok(decisions)
     }
 
     /// Every decision awaiting the user's review, oldest first.
@@ -653,6 +701,84 @@ mod tests {
         assert!(db.get_decision(own).is_err());
         db.delete_project("v2").unwrap();
         assert!(db.get_decision(project).is_err());
+    }
+
+    #[test]
+    fn all_decisions() {
+        let db = Db::open_in_memory().unwrap();
+        assert!(db.all_decisions(true).unwrap().is_empty());
+        for name in ["v1", "v2"] {
+            db.create_project(&NewProject::new(name)).unwrap();
+        }
+        // Listing order, not creation or alphabetical order.
+        for name in ["zeta", "acme", "zeta/eq"] {
+            db.create_label(name).unwrap();
+        }
+        let issue = |title: &str| db.create_issue(&NewIssue::new(title)).unwrap().id;
+        let (open, done, archived) = (issue("open"), issue("done"), issue("archived"));
+        let rec = |owner: DecisionOwner, text: &str| db.record_decision(&owner, text).unwrap().id;
+        let on_archived = rec(DecisionOwner::issue(archived), "archived");
+        let on_done = rec(DecisionOwner::issue(done), "done");
+        let on_open = rec(DecisionOwner::issue(open), "open");
+        let v2 = rec(DecisionOwner::project("v2"), "v2");
+        let v1 = rec(DecisionOwner::project("v1"), "v1");
+        let acme = rec(DecisionOwner::label("acme"), "acme");
+        let eq = rec(DecisionOwner::label("zeta/eq"), "eq");
+        let old = rec(DecisionOwner::label("zeta"), "for now");
+        let zeta = rec(DecisionOwner::label("zeta"), "zeta");
+        let new = db.replace_decision(old, "for good").unwrap().id;
+        let withdrawn = rec(DecisionOwner::issue(open), "withdrawn");
+        db.withdraw_decision(withdrawn).unwrap();
+
+        let ids = |include_ended| -> Vec<DecisionId> {
+            let all = db.all_decisions(include_ended).unwrap();
+            all.into_iter().map(|d| d.id).collect()
+        };
+        assert_eq!(
+            ids(false),
+            [zeta, new, eq, acme, v1, v2, on_open, on_done, on_archived]
+        );
+
+        // Closing an owner ends nothing; its decisions go last.
+        db.set_status(done, Status::Done).unwrap();
+        db.set_archived(archived, true).unwrap();
+        db.update_project(
+            "v1",
+            &crate::ProjectUpdate {
+                status: Some(ProjectStatus::Done),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            ids(false),
+            [zeta, new, eq, acme, v2, on_open, v1, on_done, on_archived]
+        );
+        let closed: Vec<DecisionId> = db
+            .all_decisions(false)
+            .unwrap()
+            .into_iter()
+            .filter(|d| d.owner_closed)
+            .map(|d| d.id)
+            .collect();
+        assert_eq!(closed, [v1, on_done, on_archived]);
+
+        assert_eq!(
+            ids(true),
+            [
+                old,
+                zeta,
+                new,
+                eq,
+                acme,
+                v2,
+                on_open,
+                withdrawn,
+                v1,
+                on_done,
+                on_archived
+            ]
+        );
     }
 
     #[test]

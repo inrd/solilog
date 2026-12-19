@@ -128,6 +128,12 @@ with its id and ask which should change. If the decision does, replace or
 withdraw it before you start. Ask only about a real conflict, not a
 request that merely touches the same subject.
 
+When the user asks to review decisions, list every one in force with
+`solilog decision list --json` and look for stale ones: already done, or a
+"for now" or "until" whose condition has passed (check the code and the
+issues, don't guess). Propose which to replace, with the new text, and
+which to withdraw; do it only once the user agrees.
+
 ## When a premise breaks
 
 Finished work can rest on something that stops being true: a decision is

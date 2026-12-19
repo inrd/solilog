@@ -15,7 +15,8 @@
       "replaced_by": 2,
       "ended_at": "<time>",
       "ended_by": "claude:contract-test",
-      "reviewed": false
+      "reviewed": false,
+      "owner_closed": false
     },
     {
       "id": 2,
@@ -31,7 +32,8 @@
       "replaced_by": null,
       "ended_at": null,
       "ended_by": null,
-      "reviewed": false
+      "reviewed": false,
+      "owner_closed": false
     }
   ]
 }

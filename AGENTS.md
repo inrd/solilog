@@ -211,7 +211,9 @@ writing SQL or validation in `crates/solilog`, move it to core.
   first), in `Db::issue_context` and `solilog where`. Never edited:
   `Db::replace_decision` ends it (`superseded`, `replaced_by`) for a new
   one on the same owner, `Db::withdraw_decision` ends it; ended ones are
-  kept and listed on request. Reviewed one by one (`reviewed`): one an
+  kept and listed on request. `Db::all_decisions` lists every owner's
+  (`solilog decision list` without an owner), those on closed or archived
+  issues and projects (`owner_closed`) last. Reviewed one by one (`reviewed`): one an
   agent records or withdraws waits for the user
   (`Db::mark_decisions_reviewed`; marking an issue reviewed confirms its
   own). On an issue, recording, replacing and withdrawing are activities.

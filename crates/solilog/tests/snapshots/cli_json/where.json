@@ -21,7 +21,8 @@
         "replaced_by": null,
         "ended_at": null,
         "ended_by": null,
-        "reviewed": false
+        "reviewed": false,
+        "owner_closed": false
       }
     ]
   }

@@ -418,12 +418,12 @@ fn decision(out: &Output, db: &Db, cmd: DecisionCommand) -> Result<()> {
             all,
             inherited,
         } => {
-            let owner = owner.owner(db)?;
-            if inherited {
-                out.decisions(&db.inherited_decisions(&owner)?)
-            } else {
-                out.decisions(&db.decisions(&owner, all)?)
-            }
+            let decisions = match owner.map(|o| o.owner(db)).transpose()? {
+                None => db.all_decisions(all)?,
+                Some(owner) if inherited => db.inherited_decisions(&owner)?,
+                Some(owner) => db.decisions(&owner, all)?,
+            };
+            out.decisions(&decisions)
         }
         DecisionCommand::Show { decision } => out.decision(&db.get_decision(decision)?),
         DecisionCommand::Replace { decision, text } => {

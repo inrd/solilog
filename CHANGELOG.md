@@ -6,6 +6,14 @@ the scheme in AGENTS.md ("Versions and releases").
 
 ## [Unreleased]
 
+### Added
+
+- `solilog decision list` without an issue, label or project lists every
+  decision in force, with where each is recorded; those on closed or
+  archived issues and projects come last, marked as such. Ask an agent to
+  review your decisions, and it looks for stale ones ("for now", already
+  done) and proposes which to replace or withdraw.
+
 ## [0.2.12] - 2026-12-19
 
 ### Changed
