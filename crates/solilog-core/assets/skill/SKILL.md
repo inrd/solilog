@@ -50,7 +50,14 @@ This file covers the workflows. For commands and flags, run
    leave the description (the user's spec) alone unless asked to change it.
    Notes can't be edited; add a new one to correct one.
 5. Keep the status true (`blocked` if you are stuck).
-6. When the work is finished, don't set `done`: hand it to the user for
+6. Before handing the issue off, check the ones that depend on it: read
+   each open issue in its `dependents` (ids, in `issue show SOL-12 --json`)
+   with `issue context`, and compare what its description and checklist
+   expect with what you built. Where they differ, add a note there: what is
+   different in `SOL-12` and what it means for that issue. Leave its
+   description alone and don't start on it. No dependents, or nothing
+   differs: add nothing.
+7. When the work is finished, don't set `done`: hand it to the user for
    review with a receipt, then tell them in your session and move on:
    `solilog issue request-review SOL-12 -m "<what was done>" --pass "<command>"
    --fail "<command: what failed>" --commit <sha> --file <path>`
@@ -63,7 +70,7 @@ This file covers the workflows. For commands and flags, run
    If the user turned off the review of finished work (`solilog settings`),
    `request-review` sets the issue `done` itself; the receipt is still kept.
    Never change settings yourself: they are the user's.
-7. When you present an issue's change with diffeon, open the tour with
+8. When you present an issue's change with diffeon, open the tour with
    the issue: `solilog issue tour SOL-12 --tour <notes.json> > <file>`,
    then `diffeon --notes <file>`. It adds the issue's title, description
    and decisions before your description, so the user reads what the

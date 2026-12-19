@@ -14,6 +14,13 @@ the scheme in AGENTS.md ("Versions and releases").
   review your decisions, and it looks for stale ones ("for now", already
   done) and proposes which to replace or withdraw.
 
+### Changed
+
+- The agent skill asks agents, before they hand an issue off for review, to
+  check the open issues that depend on it. Where the finished work differs
+  from what one of them expects, they add a note there saying what changed
+  and what it means for that issue; its description stays as you wrote it.
+
 ## [0.2.12] - 2026-12-19
 
 ### Changed
