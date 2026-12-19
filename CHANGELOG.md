@@ -6,6 +6,8 @@ the scheme in AGENTS.md ("Versions and releases").
 
 ## [Unreleased]
 
+## [0.2.12] - 2026-12-19
+
 ### Changed
 
 - The agent skill asks agents to speak up when a request contradicts a
