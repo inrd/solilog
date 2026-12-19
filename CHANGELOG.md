@@ -6,6 +6,13 @@ the scheme in AGENTS.md ("Versions and releases").
 
 ## [Unreleased]
 
+### Changed
+
+- The agent skill asks agents to speak up when a request contradicts a
+  decision, before starting, and ask which should change. When a decision
+  is reversed or a fact turns out to be false, they also look for other
+  work that relied on it, finished issues included, and file follow-ups.
+
 ## [0.2.11] - 2026-12-16
 
 ### Added

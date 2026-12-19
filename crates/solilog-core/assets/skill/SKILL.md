@@ -29,9 +29,11 @@ This file covers the workflows. For commands and flags, run
    `notes`; use `issue show` when you only want the
    issue). Read its `decisions` first: settled points that apply to the
    issue (its own, its projects' and its labels'); follow them, and don't
-   reopen one without asking the user. Then the notes: they hold what
-   earlier sessions tried, and steering from the user. If `waiting_on` isn't empty,
-   issues it depends on are still open: tell the user before starting.
+   reopen one without asking the user. If what you are asked to do
+   contradicts one, say so before starting (below, "Decisions"). Then the
+   notes: they hold what earlier sessions tried, and steering from the
+   user. If `waiting_on` isn't empty, issues it depends on are still open:
+   tell the user before starting.
 2. When you start: `solilog issue set-status SOL-12 in_progress`
    (`solilog statuses` lists the keys). Link the issue to where the work
    lives as soon as each exists: `solilog link add SOL-12 <branch>`, then
@@ -119,6 +121,34 @@ notes). When the user changes their mind, `solilog decision replace <id>
 "<new decision>"` or `solilog decision withdraw <id>`. Decisions you record
 or withdraw wait for the user's review but apply at once; never confirm
 them yourself (`decision review` is for the user).
+
+When a request contradicts a decision in force, from an issue or from the
+user in your session, don't silently follow either: quote the decision
+with its id and ask which should change. If the decision does, replace or
+withdraw it before you start. Ask only about a real conflict, not a
+request that merely touches the same subject.
+
+## When a premise breaks
+
+Finished work can rest on something that stops being true: a decision is
+reversed, or a fact it relied on (how an API behaves, what a host
+supports) turns out to be false. When you find that, don't only fix the
+issue at hand:
+
+1. Look for other work that relied on it, done issues included:
+   `solilog search "<words>" --include-closed --json`, and `solilog issue ls
+   -l <label> --compact --json` (or `-p <project>`) where the decision
+   applied. Read the likely ones with `issue context` and judge whether
+   each still holds.
+2. Add a note to each affected open issue. For affected finished work,
+   file a follow-up (above, "Filing what you find") that names the
+   original `SOL-n` in its description; don't reopen it.
+3. Add a note to the issue you are working on, if any, starting with
+   `Premise broken:`: what was believed, what is true, what you checked
+   and what is affected, even if nothing is. Tell the user in your session.
+
+Skip this when a decision is only extended or reworded and the work done
+under it still holds.
 
 ## Searching and catching up
 
